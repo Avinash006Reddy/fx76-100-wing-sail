@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wortmann FX 76-100 | Rigid Wing Sail Performance Simulator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Main Workspace Grid -->
+    <main class="workspace">
+      <!-- Left Control Deck -->
+      <aside class="control-deck card">
+        <div class="card-header">
+          <h2>Wind &amp; Sail Controls</h2>
+          <button type="button" class="btn-ghost" id="btnReset" title="Reset to Baseline (10 m/s, 9° AoA, 90° AWA, 1 m chord, 10 m span)">
+            Reset
+          </button>
+        </div>
+
+        <!-- Apparent Wind Speed -->
+        <section class="control-group">
+          <div class="control-label-row">
+            <label for="inputSpeed">Wind Speed (V<sub>AW</sub>)</label>
+            <div class="input-unit-wrap">
+              <input type="number" class="num-input" id="inputSpeed" min="6" max="15" step="0.1" value="10.0" />
+              <span class="unit-tag">m/s</span>
+            </div>
+          </div>
+          <p class="field-hint">Range: 6 – 15 m/s</p>
+        </section>
+
+        <!-- Angle of Attack -->
+        <section class="control-group">
+          <div class="control-label-row">
+            <label for="inputAoA">Angle of Attack (AoA, &alpha;)</label>
+            <div class="input-unit-wrap">
+              <input type="number" class="num-input" id="inputAoA" min="0" max="15" step="0.1" value="9.0" />
+              <span class="unit-tag">&deg;</span>
+            </div>
+          </div>
+          <div class="preset-chips" role="group" aria-label="AoA quick presets">
+            <button type="button" class="chip" data-aoa="0">0&deg;</button>
+            <button type="button" class="chip" data-aoa="5">5&deg;</button>
+            <button type="button" class="chip active" data-aoa="9">9&deg; (Peak L/D)</button>
+            <button type="button" class="chip" data-aoa="13">13&deg;</button>
+            <button type="button" class="chip" data-aoa="15">15&deg;</button>
+          </div>
+        </section>
+
+        <!-- Apparent Wind Angle -->
+        <section class="control-group">
+          <div class="control-label-row">
+            <label for="inputAWA">Apparent Wind Angle (AWA, &beta;)</label>
+            <div class="input-unit-wrap">
+              <input type="number" class="num-input" id="inputAWA" min="0" max="360" step="1" value="90" />
+              <span class="unit-tag">&deg;</span>
+            </div>
+          </div>
+          <div class="preset-chips" role="group" aria-label="AWA sailing points">
+            <button type="button" class="chip" data-awa="0">0&deg; Head</button>
+            <button type="button" class="chip" data-awa="45">45&deg; Close</button>
+            <button type="button" class="chip active" data-awa="90">90&deg; Beam</button>
+            <button type="button" class="chip" data-awa="135">135&deg; Broad</button>
+            <button type="button" class="chip" data-awa="180">180&deg; Run</button>
+          </div>
+        </section>
+
+        <div class="divider"></div>
+
+        <!-- Sail Dimensions (0 - 20 m) & Ship Speed -->
+        <section class="control-group two-col">
+          <div class="num-field">
+            <label for="inputChord">Chord (c) <span class="range-note">0–20 m</span></label>
+            <div class="input-unit-wrap full">
+              <input type="number" class="num-input" id="inputChord" min="0" max="20" step="0.1" value="1.0" />
+              <span class="unit-tag">m</span>
+            </div>
+          </div>
+          <div class="num-field">
+            <label for="inputSpan">Span (b) <span class="range-note">0–20 m</span></label>
+            <div class="input-unit-wrap full">
+              <input type="number" class="num-input" id="inputSpan" min="0" max="20" step="0.5" value="10.0" />
+              <span class="unit-tag">m</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="control-group two-col">
+          <div class="num-field">
+            <label for="inputShipSpeed">Ship Speed</label>
+            <div class="input-unit-wrap full">
+              <input type="number" class="num-input" id="inputShipSpeed" min="1" max="15" step="0.5" value="6.0" />
+              <span class="unit-tag">m/s</span>
+            </div>
+          </div>
+          <div class="toggle-wrap">
+            <label class="toggle-label" for="toggleAutoTack" title="Mirror sail onto opposite tack when AWA > 180° for positive forward thrust">
+              <span>Auto-Tack (&gt;180&deg;)</span>
+              <input type="checkbox" id="toggleAutoTack" checked />
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Optimizer Action -->
+        <div class="deck-actions">
+          <button type="button" class="btn-primary" id="btnOptimizeAoA">
+            <span>Auto-Optimize AoA for Max Thrust</span>
+          </button>
+        </div>
+
+        <!-- Live Wing Geometry Readout -->
+        <div class="geometry-strip">
+          <div><span class="g-lbl">Span (b)</span><strong id="geoSpan">10.00 m</strong></div>
+          <div><span class="g-lbl">Area (S)</span><strong id="geoArea">10.00 m&sup2;</strong></div>
+          <div><span class="g-lbl">Reynolds</span><strong id="geoRe">6.85&times;10&sup5;</strong></div>
+        </div>
+      </aside>
+
+      <!-- Center & Right Stage -->
+      <section class="stage-column">
+        <!-- Full-Width Pictorial Ship & Wind Simulation -->
+        <div class="card visual-card arena-card">
+          <div class="card-header">
+            <div>
+              <h2>Vessel &amp; Rigid Sail Wind Simulation</h2>
+              <p class="card-sub">Drag the wind handle around the compass ring to change Apparent Wind Angle (AWA)</p>
+            </div>
+            <div class="legend-inline">
+              <span class="leg lift"><i></i>Lift (L)</span>
+              <span class="leg drag"><i></i>Drag (D)</span>
+              <span class="leg thrust"><i></i>Thrust (T)</span>
+              <span class="leg side"><i></i>Side Force (S)</span>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="arenaCanvas"></canvas>
+          </div>
+        </div>
+
+        <!-- KPI Results Strip -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-title">Lift Coefficient (C<sub>L</sub>)</span>
+              <span class="kpi-sub" id="kpiCLNote">Lift: 558.2 N</span>
+            </div>
+            <div class="kpi-val cyan" id="kpiCL">0.911</div>
+            <div class="kpi-bar"><div class="kpi-fill cyan" id="barCL"></div></div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-title">Drag Coefficient (C<sub>D</sub>)</span>
+              <span class="kpi-sub" id="kpiCDNote">Drag: 11.1 N</span>
+            </div>
+            <div class="kpi-val coral" id="kpiCD">0.0181</div>
+            <div class="kpi-bar"><div class="kpi-fill coral" id="barCD"></div></div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-title">Lift-to-Drag Ratio (L/D)</span>
+              <span class="kpi-sub" id="kpiLDNote">Peak at 9° AoA</span>
+            </div>
+            <div class="kpi-val amber" id="kpiLD">50.24</div>
+            <div class="kpi-bar"><div class="kpi-fill amber" id="barLD"></div></div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-title">Thrust Coefficient (C<sub>T</sub>)</span>
+              <span class="kpi-sub" id="kpiCS">Side C<sub>S</sub>: 0.018</span>
+            </div>
+            <div class="kpi-val emerald" id="kpiCT">0.911</div>
+            <div class="kpi-bar"><div class="kpi-fill emerald" id="barCT"></div></div>
+          </div>
+
+          <div class="kpi-card highlight-emerald">
+            <div class="kpi-top">
+              <span class="kpi-title">Forward Thrust (T)</span>
+              <span class="kpi-sub" id="kpiSideForce">Side Force: 11.1 N</span>
+            </div>
+            <div class="kpi-val emerald" id="kpiThrust">558.2 N</div>
+            <div class="kpi-sub-bottom" id="kpiThrustKN">0.558 kN</div>
+          </div>
+
+          <div class="kpi-card highlight-cyan">
+            <div class="kpi-top">
+              <span class="kpi-title">Aerodynamic Power (P)</span>
+              <span class="kpi-sub" id="kpiPowerNote">At V<sub>ship</sub> = 6.0 m/s</span>
+            </div>
+            <div class="kpi-val cyan" id="kpiPower">3.35 kW</div>
+            <div class="kpi-sub-bottom" id="kpiPowerArea">Planform Area: 10.00 m&sup2;</div>
+          </div>
+        </div>
+
+        <!-- Performance Tabs: L/D, Thrust, Power Potential -->
+        <div class="card analytics-card">
+          <div class="card-header tab-header">
+            <div class="tabs" role="tablist">
+              <button type="button" class="tab-btn active" data-tab="ld">L/D</button>
+              <button type="button" class="tab-btn" data-tab="thrust">Thrust</button>
+              <button type="button" class="tab-btn" data-tab="power">Power Potential</button>
+            </div>
+          </div>
+
+          <div class="tab-body">
+            <!-- Tab 1: L/D -->
+            <div class="tab-pane active" id="pane-ld">
+              <div class="chart-box">
+                <h3>L/D Ratio vs Angle of Attack (&alpha;)</h3>
+                <canvas id="chartLD"></canvas>
+              </div>
+            </div>
+
+            <!-- Tab 2: Thrust -->
+            <div class="tab-pane" id="pane-thrust">
+              <div class="chart-pair">
+                <div class="chart-box">
+                  <h3>Forward Thrust (N) vs Angle of Attack (&alpha;)</h3>
+                  <canvas id="chartThrust"></canvas>
+                </div>
+                <div class="chart-box">
+                  <h3 id="titleThrustAWA">Forward Thrust (N) vs AWA (0&deg;&ndash;360&deg;) at AoA = 9.0&deg;</h3>
+                  <canvas id="chartThrustAWA"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 3: Power Potential -->
+            <div class="tab-pane" id="pane-power">
+              <div class="chart-pair">
+                <div class="chart-box">
+                  <h3>Aerodynamic Power (kW) vs Angle of Attack (&alpha;)</h3>
+                  <canvas id="chartPower"></canvas>
+                </div>
+                <div class="chart-box">
+                  <h3 id="titlePowerAWA">Aerodynamic Power (kW) vs AWA (0&deg;&ndash;360&deg;) at AoA = 9.0&deg;</h3>
+                  <canvas id="chartPowerAWA"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
