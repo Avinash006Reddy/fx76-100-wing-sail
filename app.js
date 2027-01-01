@@ -826,18 +826,18 @@
     // KPI Cards
     document.getElementById("kpiCL").textContent = res.cl.toFixed(3);
     document.getElementById("kpiCLNote").textContent = `Lift: ${res.liftN.toFixed(1)} N`;
-    document.getElementById("barCL").style.width = `${Math.min(100, (res.cl / 1.4) * 100)}%`;
+    document.getElementById("barCL").style.transform = `scaleX(${Math.min(1, Math.max(0, res.cl / 1.4))})`;
 
     document.getElementById("kpiCD").textContent = res.cd.toFixed(4);
     document.getElementById("kpiCDNote").textContent = `Drag: ${res.dragN.toFixed(1)} N`;
-    document.getElementById("barCD").style.width = `${Math.min(100, (res.cd / 0.08) * 100)}%`;
+    document.getElementById("barCD").style.transform = `scaleX(${Math.min(1, Math.max(0, res.cd / 0.08))})`;
 
     document.getElementById("kpiLD").textContent = res.ld.toFixed(2);
-    document.getElementById("barLD").style.width = `${Math.min(100, (res.ld / 56) * 100)}%`;
+    document.getElementById("barLD").style.transform = `scaleX(${Math.min(1, Math.max(0, res.ld / 56))})`;
 
     document.getElementById("kpiCT").textContent = res.ct.toFixed(3);
     document.getElementById("kpiCS").innerHTML = `Side C<sub>S</sub>: ${res.cs.toFixed(3)}`;
-    document.getElementById("barCT").style.width = `${Math.min(100, Math.max(0, (res.ct / 1.4) * 100))}%`;
+    document.getElementById("barCT").style.transform = `scaleX(${Math.min(1, Math.max(0, res.ct / 1.4))})`;
 
     document.getElementById("kpiThrust").textContent = `${res.thrustN.toFixed(1)} N`;
     document.getElementById("kpiThrustKN").textContent = `${(res.thrustN / 1000).toFixed(3)} kN`;

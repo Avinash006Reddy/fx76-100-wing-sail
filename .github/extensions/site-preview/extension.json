@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "site-preview",
+      "displayName": "Website Preview",
+      "description": "Show a sandboxed live preview of a running website URL.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https?://"
+          }
+        },
+        "required": ["url"],
+        "additionalProperties": false
+      },
+      "actions": [
+        {
+          "name": "set_preview_url",
+          "description": "Change the website shown in this preview.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "pattern": "^https?://"
+              }
+            },
+            "required": ["url"],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}
