@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import { oceanVertexShader, oceanFragmentShader } from "./oceanShaders.js";
+import { Ship, createGerstnerHeightSampler } from "./ship.js";
 
 (() => {
   "use strict";
@@ -401,167 +402,23 @@ import { oceanVertexShader, oceanFragmentShader } from "./oceanShaders.js";
     scene.add(oceanMesh);
     scene3D.oceanMat = oceanMat;
 
-    // 4. Sculpted 3D Ship Model
-    const shipGroup = new THREE.Group();
-    scene.add(shipGroup);
-    scene3D.shipGroup = shipGroup;
-
-    // Hull outline (Bow at -Z, Stern at +Z)
-    const hullShape = new THREE.Shape();
-    hullShape.moveTo(0, 7.6);           // Bow tip (mapped to -Z after rotateX)
-    hullShape.quadraticCurveTo(1.55, 5.2, 1.85, 2.2);
-    hullShape.lineTo(1.85, -5.6);
-    hullShape.quadraticCurveTo(1.70, -7.2, 1.05, -7.5);
-    hullShape.lineTo(-1.05, -7.5);
-    hullShape.quadraticCurveTo(-1.70, -7.2, -1.85, -5.6);
-    hullShape.lineTo(-1.85, 2.2);
-    hullShape.quadraticCurveTo(-1.55, 5.2, 0, 7.6);
-
-    // Lower red antifouling hull
-    const lowerGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.75, bevelEnabled: false });
-    lowerGeo.rotateX(-Math.PI / 2);
-    const lowerHull = new THREE.Mesh(
-      lowerGeo,
-      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.55, metalness: 0.1 })
-    );
-    lowerHull.position.y = -0.35;
-    shipGroup.add(lowerHull);
-
-    // Main dark navy freeboard hull
-    const upperGeo = new THREE.ExtrudeGeometry(hullShape, {
-      depth: 1.05,
-      bevelEnabled: true,
-      bevelThickness: 0.06,
-      bevelSize: 0.05,
-      bevelSegments: 2
-    });
-    upperGeo.rotateX(-Math.PI / 2);
-    const upperHull = new THREE.Mesh(
-      upperGeo,
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.2 })
-    );
-    upperHull.position.y = 0.40;
-    upperHull.castShadow = true;
-    upperHull.receiveShadow = true;
-    shipGroup.add(upperHull);
-
-    // Main weather deck
-    const deckGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.08, bevelEnabled: false });
-    deckGeo.rotateX(-Math.PI / 2);
-    deckGeo.scale(0.92, 1, 0.95);
-    const deckMesh = new THREE.Mesh(
-      deckGeo,
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7, metalness: 0.1 })
-    );
-    deckMesh.position.y = 1.46;
-    deckMesh.receiveShadow = true;
-    shipGroup.add(deckMesh);
-
-    // Cargo Hatch Covers
-    const hatchMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.25 });
-    const hatchTopMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0.2 });
-    [-3.6, 0.6].forEach(hz => {
-      const hBox = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.42, 2.3), hatchMat);
-      hBox.position.set(0, 1.72, hz);
-      hBox.castShadow = true;
-      hBox.receiveShadow = true;
-      shipGroup.add(hBox);
-
-      const hLid = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.12, 2.42), hatchTopMat);
-      hLid.position.set(0, 1.98, hz);
-      hLid.castShadow = true;
-      hLid.receiveShadow = true;
-      shipGroup.add(hLid);
-    });
-
-    // Aft 3-Tier Bridge Superstructure
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.08 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.8 });
-
-    const tier1 = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.15, 2.6), whiteMat);
-    tier1.position.set(0, 2.08, 4.4);
-    tier1.castShadow = true;
-    tier1.receiveShadow = true;
-    shipGroup.add(tier1);
-
-    const tier2 = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.9, 2.0), whiteMat);
-    tier2.position.set(0, 3.1, 4.6);
-    tier2.castShadow = true;
-    tier2.receiveShadow = true;
-    shipGroup.add(tier2);
-
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.72, 1.3), whiteMat);
-    bridge.position.set(0, 3.9, 4.5);
-    bridge.castShadow = true;
-    shipGroup.add(bridge);
-
-    const windows = new THREE.Mesh(new THREE.BoxGeometry(3.24, 0.28, 1.05), glassMat);
-    windows.position.set(0, 3.96, 4.46);
-    shipGroup.add(windows);
-
-    // Radar Mast on Bridge
-    const radarPole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.07, 1.2, 8),
-      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.4 })
-    );
-    radarPole.position.set(0, 4.8, 4.55);
-    shipGroup.add(radarPole);
-
-    // Funnel
-    const funnel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.42, 1.5, 16),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.3 })
-    );
-    funnel.position.set(0, 3.4, 6.0);
-    funnel.castShadow = true;
-    shipGroup.add(funnel);
-
-    const funnelBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.35, 0.37, 0.32, 16),
-      new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 })
-    );
-    funnelBand.position.set(0, 3.8, 6.0);
-    shipGroup.add(funnelBand);
-
-    // Mast Pedestal & 3D Rigid Wing Sail Pivot
-    const pedPos = new THREE.Vector3(0, 1.52, -1.55);
-    const pedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.44, 0.5, 20),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.5 })
-    );
-    pedestal.position.copy(pedPos).add(new THREE.Vector3(0, 0.25, 0));
-    pedestal.castShadow = true;
-    shipGroup.add(pedestal);
-
-    const sailPivot = new THREE.Group();
-    sailPivot.position.copy(pedPos).add(new THREE.Vector3(0, 0.5, 0));
-    shipGroup.add(sailPivot);
-    scene3D.sailPivot = sailPivot;
-    scene3D.mastTopY = 2.02;
+    // 4. Modular 3D Cargo Ship (with 4-point buoyancy, containers, nav lights, wake & spray)
+    const ship = new Ship();
+    scene.add(ship.group);
+    scene3D.ship = ship;
+    scene3D.shipGroup = ship.group;
+    scene3D.sailPivot = ship.sailPivot;
+    scene3D.mastTopY = ship.mastTopY;
+    scene3D.getWaveHeight = createGerstnerHeightSampler(() => ({
+      windSpeed: state.speed,
+      windDir: (state.awa * Math.PI) / 180,
+      waveHeight: 0.65,
+      choppiness: 0.85,
+      shipSpeed: state.shipSpeed
+    }));
+    scene3D.viewMode = "iso";
+    scene3D.viewLerp = null;
     rebuildWingSailGeometry();
-
-    // 5. 3D Kelvin Wake on Water
-    const wakeGroup = new THREE.Group();
-    const wakeShape = new THREE.Shape();
-    wakeShape.moveTo(-0.9, 7.2);
-    wakeShape.lineTo(-3.4, 19.0);
-    wakeShape.lineTo(3.4, 19.0);
-    wakeShape.lineTo(0.9, 7.2);
-    wakeShape.closePath();
-    const wakeGeo = new THREE.ShapeGeometry(wakeShape);
-    wakeGeo.rotateX(Math.PI / 2);
-    const wakeMat = new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
-      transparent: true,
-      opacity: 0.22,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    const wakeMesh = new THREE.Mesh(wakeGeo, wakeMat);
-    wakeMesh.position.y = 0.04;
-    wakeGroup.add(wakeMesh);
-    scene.add(wakeGroup);
-    scene3D.wakeGroup = wakeGroup;
 
     // 6. 3D Compass Ring & Wind Handle
     const compassR = scene3D.compassRadius;
@@ -640,7 +497,10 @@ import { oceanVertexShader, oceanFragmentShader } from "./oceanShaders.js";
 
     if (!scene3D.ready) return;
 
-    state.oceanTime = (state.oceanTime || 0) + 0.016;
+    const nowMs = performance.now();
+    const dt = scene3D.lastMs ? Math.min(0.05, (nowMs - scene3D.lastMs) / 1000) : 0.016;
+    scene3D.lastMs = nowMs;
+    state.oceanTime = (state.oceanTime || 0) + dt;
     const t = state.oceanTime;
 
     // Resize Three.js renderer if needed
@@ -655,13 +515,32 @@ import { oceanVertexShader, oceanFragmentShader } from "./oceanShaders.js";
     camera.aspect = cw / Math.max(1, ch);
     camera.updateProjectionMatrix();
 
-    // Update Camera Spherical Orbit
-    camera.position.set(
-      target.x + orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta),
-      target.y + orbit.radius * Math.cos(orbit.phi),
-      target.z + orbit.radius * Math.sin(orbit.phi) * Math.cos(orbit.theta)
-    );
-    camera.lookAt(target);
+    // Smooth CAD View Transition (Iso, Top, Side, Front, Chase, Bridge)
+    if (scene3D.viewLerp) {
+      const vl = scene3D.viewLerp;
+      orbit.theta += (vl.theta - orbit.theta) * 0.14;
+      orbit.phi += (vl.phi - orbit.phi) * 0.14;
+      orbit.radius += (vl.radius - orbit.radius) * 0.14;
+      target.lerp(vl.target, 0.14);
+      if (Math.abs(vl.theta - orbit.theta) < 0.004 &&
+          Math.abs(vl.phi - orbit.phi) < 0.004 &&
+          Math.abs(vl.radius - orbit.radius) < 0.05) {
+        scene3D.viewLerp = null;
+      }
+    }
+
+    if (scene3D.viewMode === "bridge" && scene3D.ship) {
+      const sy = scene3D.ship.heave;
+      camera.position.set(0, 4.55 + sy, 3.85);
+      camera.lookAt(0, 3.5 + sy, -16);
+    } else {
+      camera.position.set(
+        target.x + orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta),
+        target.y + orbit.radius * Math.cos(orbit.phi),
+        target.z + orbit.radius * Math.sin(orbit.phi) * Math.cos(orbit.theta)
+      );
+      camera.lookAt(target);
+    }
 
     // Update Gerstner Ocean Uniforms (wind speed & direction align the swells)
     const awaRad = (res.normAwa * Math.PI) / 180;
@@ -670,15 +549,14 @@ import { oceanVertexShader, oceanFragmentShader } from "./oceanShaders.js";
     scene3D.oceanMat.uniforms.uWindSpeed.value = state.speed;
     scene3D.oceanMat.uniforms.uWindDir.value = awaRad;
 
-    // Ship subtle heave, pitch & wind-induced heel
-    const heelAngle = Math.max(-0.08, Math.min(0.08, res.cs * 0.045));
-    scene3D.shipGroup.position.y = Math.sin(t * 1.5) * 0.16;
-    scene3D.shipGroup.rotation.x = Math.cos(t * 1.15) * 0.02;
-    scene3D.shipGroup.rotation.z = -heelAngle + Math.sin(t * 0.95) * 0.016;
-
-    // Wake opacity scaled by ship speed
-    if (scene3D.wakeGroup) {
-      scene3D.wakeGroup.children[0].material.opacity = Math.min(0.36, 0.1 + state.shipSpeed * 0.018);
+    // 4-point Buoyancy, Spring-Damper Physics, Wake & Bow Spray
+    const windHeel = Math.max(-0.08, Math.min(0.08, res.cs * 0.045));
+    if (scene3D.ship) {
+      scene3D.ship.update(dt, t, scene3D.getWaveHeight, {
+        shipSpeed: state.shipSpeed,
+        windHeel,
+        rudder: state.rudder || 0
+      });
     }
 
     // Update 3D Wing Sail Geometry & Rotation
@@ -989,6 +867,37 @@ import { oceanVertexShader, oceanFragmentShader } from "./oceanShaders.js";
       e.preventDefault();
       scene3D.orbit.radius = Math.max(12, Math.min(42, scene3D.orbit.radius + e.deltaY * 0.015));
     }, { passive: false });
+
+    const setCadView = mode => {
+      scene3D.viewMode = mode;
+      document.querySelectorAll("[data-view]").forEach(b => {
+        b.classList.toggle("active", b.dataset.view === mode);
+      });
+      const presets = {
+        iso: { theta: 0.56, phi: 1.18, radius: 29.0, target: new THREE.Vector3(0, 3.6, 0) },
+        top: { theta: 0.0, phi: 0.06, radius: 30.0, target: new THREE.Vector3(0, 1.5, 0) },
+        side: { theta: Math.PI / 2, phi: 1.38, radius: 27.0, target: new THREE.Vector3(0, 3.6, 0) },
+        front: { theta: Math.PI, phi: 1.32, radius: 27.0, target: new THREE.Vector3(0, 3.6, 0) },
+        chase: { theta: 0.0, phi: 1.24, radius: 24.0, target: new THREE.Vector3(0, 3.6, 0) },
+        bridge: { theta: 0.0, phi: 1.45, radius: 8.0, target: new THREE.Vector3(0, 3.5, -10) }
+      };
+      if (presets[mode]) {
+        scene3D.viewLerp = presets[mode];
+      }
+    };
+
+    document.querySelectorAll("[data-view]").forEach(btn => {
+      btn.addEventListener("click", () => setCadView(btn.dataset.view));
+    });
+
+    window.addEventListener("keydown", e => {
+      if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+      if (e.key === "c" || e.key === "C") {
+        const order = ["iso", "top", "side", "front", "chase", "bridge"];
+        const next = order[(order.indexOf(scene3D.viewMode || "iso") + 1) % order.length];
+        setCadView(next);
+      }
+    });
 
     window.addEventListener("resize", updateAll);
   }
