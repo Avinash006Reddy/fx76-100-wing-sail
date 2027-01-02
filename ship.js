@@ -165,6 +165,33 @@ export class Ship {
     deckMesh.receiveShadow = true;
     this.group.add(deckMesh);
 
+    // White waterline boot-top stripe
+    const stripeGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.08, bevelEnabled: false });
+    stripeGeo.rotateX(-PI / 2);
+    stripeGeo.scale(1.005, 1, 1.003);
+    const stripeMesh = new THREE.Mesh(
+      stripeGeo,
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 })
+    );
+    stripeMesh.position.y = 0.41;
+    this.group.add(stripeMesh);
+
+    // Raised Bow Forecastle Deck & Anchor Windlass
+    const fcGeo = new THREE.CylinderGeometry(0.25, 1.42, 0.42, 12);
+    fcGeo.scale(1.0, 1.0, 1.9);
+    const fcMesh = new THREE.Mesh(fcGeo, upperMat);
+    fcMesh.position.set(0, 1.72, -5.9);
+    fcMesh.castShadow = true;
+    this.group.add(fcMesh);
+
+    const windlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.18, 0.75, 10),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 })
+    );
+    windlass.rotation.z = PI / 2;
+    windlass.position.set(0, 1.98, -6.2);
+    this.group.add(windlass);
+
     // 2. Underwater Propeller & Rudder Assembly
     this.propeller = new THREE.Group();
     this.propeller.position.set(0, -0.18, 7.85);
@@ -281,7 +308,44 @@ export class Ship {
     this.radarBar.position.set(0, 5.55, 4.65);
     this.group.add(this.radarBar);
 
-    // Exhaust Funnel
+    // Articulated Marine Deck Cranes (fore & midship)
+    const craneMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.42, metalness: 0.25 });
+    [-2.75, 2.25].forEach(cz => {
+      const craneGroup = new THREE.Group();
+      craneGroup.position.set(-1.35, 1.55, cz);
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 1.15, 10), craneMat);
+      ped.position.y = 0.58;
+      ped.castShadow = true;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 0.52), craneMat);
+      cab.position.set(0, 1.32, 0);
+      cab.castShadow = true;
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 2.65), craneMat);
+      boom.position.set(0.18, 2.02, -0.95);
+      boom.rotation.x = 0.42;
+      boom.castShadow = true;
+      craneGroup.add(ped, cab, boom);
+      this.group.add(craneGroup);
+    });
+
+    // Port & Starboard Orange Lifeboats on Davits
+    const boatMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.35, metalness: 0.15 });
+    [-1.58, 1.58].forEach(bx => {
+      const boat = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.85, 6, 10), boatMat);
+      boat.rotation.x = PI / 2;
+      boat.position.set(bx, 2.85, 4.95);
+      boat.castShadow = true;
+      this.group.add(boat);
+    });
+
+    // White SATCOM Radome Sphere on Bridge
+    const radome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 14, 12),
+      whiteMat
+    );
+    radome.position.set(0.85, 4.58, 4.7);
+    this.group.add(radome);
+
+    // Exhaust Funnel + Twin Exhaust Pipes
     const funnel = new THREE.Mesh(
       new THREE.CylinderGeometry(0.34, 0.44, 1.55, 16),
       upperMat
@@ -296,6 +360,15 @@ export class Ship {
     );
     funnelBand.position.set(0, 3.85, 6.15);
     this.group.add(funnelBand);
+
+    [-0.12, 0.12].forEach(px => {
+      const pipe = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.06, 0.35, 8),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.4 })
+      );
+      pipe.position.set(px, 4.32, 6.15);
+      this.group.add(pipe);
+    });
 
     // 5. Maritime Navigation Lights (Port Red, Starboard Green, Masthead/Stern White)
     const addNavLight = (x, y, z, colorHex) => {
