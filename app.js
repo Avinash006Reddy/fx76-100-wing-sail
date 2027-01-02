@@ -569,7 +569,7 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
 
     // 3D Force Vectors at Sail Aerodynamic Center
     const spanVis = scene3D.sailSpanVis || 6.0;
-    const acWorld = new THREE.Vector3(0, scene3D.mastTopY + spanVis * 0.45, -1.55);
+    const acWorld = new THREE.Vector3(0, scene3D.mastTopY + spanVis * 0.45, -1.35);
     const vecScale = 4.6 / Math.max(1.2, Math.hypot(res.cl, res.cd));
 
     const dragLen = Math.min(3.5, Math.max(0.8, res.cd * vecScale * 4.5));
