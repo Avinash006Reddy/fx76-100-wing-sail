@@ -196,55 +196,6 @@
             <div class="kpi-sub-bottom" id="kpiPowerArea">Planform Area: 10.00 m&sup2;</div>
           </div>
         </div>
-
-        <!-- Performance Tabs: L/D, Thrust, Power Potential -->
-        <div class="card analytics-card">
-          <div class="card-header tab-header">
-            <div class="tabs" role="tablist">
-              <button type="button" class="tab-btn active" data-tab="ld">L/D</button>
-              <button type="button" class="tab-btn" data-tab="thrust">Thrust</button>
-              <button type="button" class="tab-btn" data-tab="power">Power Potential</button>
-            </div>
-          </div>
-
-          <div class="tab-body">
-            <!-- Tab 1: L/D -->
-            <div class="tab-pane active" id="pane-ld">
-              <div class="chart-box">
-                <h3>L/D Ratio vs Angle of Attack (&alpha;)</h3>
-                <canvas id="chartLD"></canvas>
-              </div>
-            </div>
-
-            <!-- Tab 2: Thrust -->
-            <div class="tab-pane" id="pane-thrust">
-              <div class="chart-pair">
-                <div class="chart-box">
-                  <h3>Forward Thrust (N) vs Angle of Attack (&alpha;)</h3>
-                  <canvas id="chartThrust"></canvas>
-                </div>
-                <div class="chart-box">
-                  <h3 id="titleThrustAWA">Forward Thrust (N) vs AWA (0&deg;&ndash;360&deg;) at AoA = 9.0&deg;</h3>
-                  <canvas id="chartThrustAWA"></canvas>
-                </div>
-              </div>
-            </div>
-
-            <!-- Tab 3: Power Potential -->
-            <div class="tab-pane" id="pane-power">
-              <div class="chart-pair">
-                <div class="chart-box">
-                  <h3>Aerodynamic Power (kW) vs Angle of Attack (&alpha;)</h3>
-                  <canvas id="chartPower"></canvas>
-                </div>
-                <div class="chart-box">
-                  <h3 id="titlePowerAWA">Aerodynamic Power (kW) vs AWA (0&deg;&ndash;360&deg;) at AoA = 9.0&deg;</h3>
-                  <canvas id="chartPowerAWA"></canvas>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
       </section>
     </main>
   </div>
