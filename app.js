@@ -448,12 +448,12 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
     scene.add(windArrow);
     scene3D.windArrowObj = windArrow;
 
-    // 7. 3D Force Vector Arrows (Lift, Drag, Thrust, Side Force — crisp white)
+    // 7. 3D Force Vector Arrows (Lift, Drag, Thrust, Side Force)
     scene3D.arrows = {
-      L: makeArrow3D(0xffffff),
-      D: makeArrow3D(0xffffff),
-      T: makeArrow3D(0xffffff),
-      S: makeArrow3D(0xffffff)
+      L: makeArrow3D(0x38bdf8),
+      D: makeArrow3D(0xf87171),
+      T: makeArrow3D(0x4ade80),
+      S: makeArrow3D(0xfbbf24)
     };
     Object.values(scene3D.arrows).forEach(a => scene.add(a));
 
@@ -635,10 +635,10 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
       ctx.font = "700 11px Inter, sans-serif";
       ctx.fillText(txt, p.x, p.y);
     };
-    drawVecLabel(liftDir, liftLen, "L", "#ffffff");
-    drawVecLabel(windFlow, dragLen, "D", "#ffffff");
-    drawVecLabel(thrustDir, thrustLen, "T", "#ffffff");
-    drawVecLabel(sideDir, sideLen, "S", "#ffffff");
+    drawVecLabel(liftDir, liftLen, "L", "#38bdf8");
+    drawVecLabel(windFlow, dragLen, "D", "#f87171");
+    drawVecLabel(thrustDir, thrustLen, "T", "#4ade80");
+    drawVecLabel(sideDir, sideLen, "S", "#fbbf24");
     ctx.restore();
 
     canvas._windHandleScreen = hScreen;
