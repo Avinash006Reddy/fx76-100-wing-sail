@@ -312,12 +312,66 @@ body {
   cursor: grabbing;
 }
 
-/* CAD-Style View Switcher (Fusion 360 / AutoCAD style) */
-.view-cube-bar {
+/* CAD-Style 3D ViewCube + View Switcher */
+.cad-viewcube-dock {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 12px;
+  right: 12px;
   z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.cad-cube-scene {
+  width: 60px;
+  height: 60px;
+  perspective: 320px;
+}
+
+.cad-cube {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.04s linear;
+}
+
+.cube-face {
+  position: absolute;
+  inset: 0;
+  width: 60px;
+  height: 60px;
+  border: 1px solid rgba(148, 163, 184, 0.75);
+  background: rgba(241, 245, 249, 0.88);
+  color: #1e293b;
+  font-family: "Inter", sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backface-visibility: visible;
+  user-select: none;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.cube-face:hover {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.face-front  { transform: rotateY(0deg) translateZ(30px); }
+.face-back   { transform: rotateY(180deg) translateZ(30px); }
+.face-right  { transform: rotateY(90deg) translateZ(30px); }
+.face-left   { transform: rotateY(-90deg) translateZ(30px); }
+.face-top    { transform: rotateX(90deg) translateZ(30px); }
+.face-bottom { transform: rotateX(-90deg) translateZ(30px); }
+
+.view-cube-bar {
   display: flex;
   gap: 4px;
   padding: 4px;
