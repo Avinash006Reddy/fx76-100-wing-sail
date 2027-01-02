@@ -45,47 +45,120 @@ export function createGerstnerHeightSampler(getOceanParams) {
 }
 
 /**
- * Generates procedural hull weathering roughness & rust/salt-spray variation
- * with zero external texture dependencies.
+ * Generates procedural corrugated 20ft ISO shipping container diffuse & bump textures
+ * (vertical steel ribs, corner frame rails, double door locking bars).
  */
-function createWeatheringTexture() {
+function createContainerTextures() {
+  const diffCanvas = document.createElement("canvas");
+  diffCanvas.width = 256;
+  diffCanvas.height = 128;
+  const dCtx = diffCanvas.getContext("2d");
+
+  const bumpCanvas = document.createElement("canvas");
+  bumpCanvas.width = 256;
+  bumpCanvas.height = 128;
+  const bCtx = bumpCanvas.getContext("2d");
+
+  // Base metallic gray/white so InstancedMesh instanceColor tints it cleanly
+  dCtx.fillStyle = "#e2e8f0";
+  dCtx.fillRect(0, 0, 256, 128);
+  bCtx.fillStyle = "#808080";
+  bCtx.fillRect(0, 0, 256, 128);
+
+  // Vertical corrugation ribs
+  for (let x = 10; x < 246; x += 8) {
+    dCtx.fillStyle = "#cbd5e1";
+    dCtx.fillRect(x, 8, 4, 112);
+    dCtx.fillStyle = "#f8fafc";
+    dCtx.fillRect(x + 4, 8, 2, 112);
+
+    bCtx.fillStyle = "#ffffff";
+    bCtx.fillRect(x, 8, 4, 112);
+    bCtx.fillStyle = "#303030";
+    bCtx.fillRect(x + 4, 8, 4, 112);
+  }
+
+  // Heavy top, bottom, and corner frame rails
+  dCtx.strokeStyle = "#94a3b8";
+  dCtx.lineWidth = 8;
+  dCtx.strokeRect(4, 4, 248, 120);
+
+  bCtx.strokeStyle = "#ffffff";
+  bCtx.lineWidth = 8;
+  bCtx.strokeRect(4, 4, 248, 120);
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  return { map, bumpMap };
+}
+
+/**
+ * Generates procedural side-hull window band texture (sleek black stripe with
+ * rounded-rectangle silver-framed windows).
+ */
+function createSideWindowTexture() {
   const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
+  c.width = 512;
+  c.height = 64;
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "#a8a8a8";
-  ctx.fillRect(0, 0, 128, 128);
-  // Subtle panel/weld lines
-  ctx.strokeStyle = "rgba(70,70,70,0.35)";
-  ctx.lineWidth = 1;
-  for (let y = 0; y < 128; y += 24) {
+
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(0, 0, 512, 64);
+
+  for (let i = 0; i < 16; i++) {
+    const x = 18 + i * 30;
+    const y = 12;
+    const w = 22;
+    const h = 40;
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(128, y);
+    ctx.roundRect(x, y, w, h, 5);
+    ctx.fill();
     ctx.stroke();
   }
-  // Salt-spray grime & rust streaks
-  for (let i = 0; i < 380; i++) {
-    const x = Math.random() * 128;
-    const y = Math.random() * 128;
-    const v = Math.floor(125 + Math.random() * 95);
-    ctx.fillStyle = `rgba(${v},${v},${v},0.32)`;
-    ctx.fillRect(x, y, 2 + Math.random() * 5, 1 + Math.random() * 4);
+  return new THREE.CanvasTexture(c);
+}
+
+/**
+ * Generates procedural photovoltaic solar array texture for the upper deck.
+ */
+function createSolarTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#1e293b";
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = "#94a3b8";
+  ctx.lineWidth = 2;
+  for (let x = 0; x <= 256; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 256);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= 256; y += 32) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 2);
+  tex.repeat.set(2, 4);
   return tex;
 }
 
 /**
- * Realistic GTA V–Style Cargo Container Ship with:
- * - Tapered & bulbous bow, keel, rudder, spinning propeller, Plimsoll/waterline band
- * - Procedural PBR weathering, InstancedMesh containers, railings, bollards, cranes, lifeboats
- * - COLREGs navigation lights (Port red, Starboard green, Masthead/Stern white) + bridge glow
- * - 6-point Gerstner buoyancy solver with inertia & turning heel
- * - Wind-drifted bow spray, propeller wash foam particles, funnel exhaust smoke, and fluttering flag
+ * Realistic Sleek Yellow Hybrid/Solar Cargo Vessel with:
+ * - Sculpted tapered raked bow, open bow prow arch, stainless bow railings
+ * - Glossy yellow clearcoat hull with sleek side window band & dark lower hull
+ * - Aerodynamic sloped forward bridge cabin with tinted glass & mullions
+ * - Solar array deck + corrugated 20ft ISO shipping containers (InstancedMesh + bumpMap)
+ * - 4 white stern life-raft canisters + 6-point Gerstner buoyancy solver
  */
 export class Ship {
   constructor() {
@@ -99,101 +172,173 @@ export class Ship {
     this.pitchVel = 0;
     this.roll = 0;
     this.rollVel = 0;
-    this.rudderAngle = 0;
 
-    this._buildShip();
+    this._buildSleekVessel();
     this._buildParticlesAndFlag();
   }
 
-  _buildShip() {
-    const weatherTex = createWeatheringTexture();
+  _buildSleekVessel() {
+    const yellowMat = new THREE.MeshPhysicalMaterial({
+      color: 0xfacc15,
+      roughness: 0.24,
+      metalness: 0.14,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.15
+    });
+    const darkHullMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.52, metalness: 0.22 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.34, metalness: 0.1 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0f172a,
+      roughness: 0.06,
+      metalness: 0.25,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04
+    });
 
-    // 1. Hull Profile (Bow at -Z, Stern at +Z)
+    // 1. Sculpted Hull Profile (Bow at -Z, Stern at +Z)
     const hullShape = new THREE.Shape();
-    hullShape.moveTo(0, 8.8);
-    hullShape.quadraticCurveTo(1.55, 6.4, 1.88, 3.0);
-    hullShape.lineTo(1.88, -6.4);
-    hullShape.quadraticCurveTo(1.70, -8.0, 1.05, -8.3);
-    hullShape.lineTo(-1.05, -8.3);
-    hullShape.quadraticCurveTo(-1.70, -8.0, -1.88, -6.4);
-    hullShape.lineTo(-1.88, 3.0);
-    hullShape.quadraticCurveTo(-1.55, 6.4, 0, 8.8);
+    hullShape.moveTo(0, 9.2);
+    hullShape.quadraticCurveTo(1.55, 6.6, 1.95, 2.8);
+    hullShape.lineTo(1.95, -7.8);
+    hullShape.lineTo(1.65, -8.5);
+    hullShape.lineTo(-1.65, -8.5);
+    hullShape.lineTo(-1.95, -7.8);
+    hullShape.lineTo(-1.95, 2.8);
+    hullShape.quadraticCurveTo(-1.55, 6.6, 0, 9.2);
 
-    const hullDarkMat = new THREE.MeshStandardMaterial({
-      color: 0x162432,
-      roughness: 0.48,
-      roughnessMap: weatherTex,
-      metalness: 0.25
-    });
-    const wetBandMat = new THREE.MeshStandardMaterial({
-      color: 0x0b131c,
-      roughness: 0.16,
-      metalness: 0.35
-    });
-    const redAntiFoulMat = new THREE.MeshStandardMaterial({
-      color: 0x991b1b,
-      roughness: 0.56,
-      roughnessMap: weatherTex,
-      metalness: 0.14
-    });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.36, metalness: 0.08 });
-    const deckMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4856,
-      roughness: 0.72,
-      roughnessMap: weatherTex,
-      metalness: 0.14
-    });
-    const craneYellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.42, metalness: 0.24 });
-    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.36, metalness: 0.15 });
-
-    // Lower red anti-fouling hull + submerged keel & bulbous bow
-    const lowerGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.75, bevelEnabled: false });
+    // Lower dark submerged hull
+    const lowerGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.72, bevelEnabled: false });
     lowerGeo.rotateX(-PI / 2);
-    const lowerHull = new THREE.Mesh(lowerGeo, redAntiFoulMat);
-    lowerHull.position.y = -0.40;
+    const lowerHull = new THREE.Mesh(lowerGeo, darkHullMat);
+    lowerHull.position.y = -0.36;
     this.group.add(lowerHull);
 
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 10), redAntiFoulMat);
-    bulb.scale.set(0.85, 0.85, 2.1);
-    bulb.position.set(0, -0.08, -8.35);
-    this.group.add(bulb);
-
-    // Wet-sheen waterline band + white Plimsoll boot-top stripe
-    const wetGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.12, bevelEnabled: false });
-    wetGeo.rotateX(-PI / 2);
-    wetGeo.scale(1.003, 1, 1.002);
-    const wetBand = new THREE.Mesh(wetGeo, wetBandMat);
-    wetBand.position.y = 0.28;
-    this.group.add(wetBand);
-
-    const stripeGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.08, bevelEnabled: false });
-    stripeGeo.rotateX(-PI / 2);
-    stripeGeo.scale(1.006, 1, 1.004);
-    const stripeMesh = new THREE.Mesh(stripeGeo, whiteMat);
-    stripeMesh.position.y = 0.38;
-    this.group.add(stripeMesh);
-
-    // Dark teal-charcoal upper hull (strictly separate y = 0.46..1.50, zero z-fighting)
-    const upperGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 1.04, bevelEnabled: false });
+    // Main glossy yellow hull body
+    const upperGeo = new THREE.ExtrudeGeometry(hullShape, {
+      depth: 1.32,
+      bevelEnabled: true,
+      bevelThickness: 0.05,
+      bevelSize: 0.04,
+      bevelSegments: 2
+    });
     upperGeo.rotateX(-PI / 2);
-    const upperHull = new THREE.Mesh(upperGeo, hullDarkMat);
-    upperHull.position.y = 0.46;
+    const upperHull = new THREE.Mesh(upperGeo, yellowMat);
+    upperHull.position.y = 0.36;
     upperHull.castShadow = true;
     upperHull.receiveShadow = true;
     this.group.add(upperHull);
 
-    // Main weather deck (y = 1.52..1.58)
-    const deckGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.06, bevelEnabled: false });
-    deckGeo.rotateX(-PI / 2);
-    deckGeo.scale(0.95, 1, 0.96);
-    const deckMesh = new THREE.Mesh(deckGeo, deckMat);
-    deckMesh.position.y = 1.52;
-    deckMesh.receiveShadow = true;
-    this.group.add(deckMesh);
+    // Side Hull Black Window Bands (Port & Starboard)
+    const winTex = createSideWindowTexture();
+    const winBandMat = new THREE.MeshStandardMaterial({
+      map: winTex,
+      roughness: 0.18,
+      metalness: 0.35
+    });
+    [-1.97, 1.97].forEach(wx => {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.56, 10.6), winBandMat);
+      band.position.set(wx, 1.18, 0.6);
+      this.group.add(band);
+    });
+
+    // 2. Bow Open Prow Arch & Stainless Railings (matching reference vessel)
+    const bowDeck = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 2.6), whiteMat);
+    bowDeck.position.set(0, 1.20, -7.2);
+    this.group.add(bowDeck);
+
+    [-0.9, 0.9].forEach(rx => {
+      const archArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 2.8), yellowMat);
+      archArm.position.set(rx * 0.55, 1.75, -7.3);
+      archArm.rotation.x = 0.18;
+      archArm.rotation.y = rx > 0 ? 0.32 : -0.32;
+      archArm.castShadow = true;
+      this.group.add(archArm);
+
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 6), railMat);
+      rail.rotation.x = PI / 2;
+      rail.position.set(rx * 0.72, 1.48, -7.1);
+      this.group.add(rail);
+    });
+
+    // 3. Flat Solar & Cargo Deck (strictly above hull top at y = 1.74, zero z-fighting)
+    const solarTex = createSolarTexture();
+    const solarMat = new THREE.MeshStandardMaterial({
+      map: solarTex,
+      roughness: 0.25,
+      metalness: 0.45
+    });
+    const aftDeck = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.08, 11.2), solarMat);
+    aftDeck.position.set(0, 1.76, 2.0);
+    aftDeck.receiveShadow = true;
+    this.group.add(aftDeck);
+
+    // 4. Aerodynamic Sloped Forward Bridge Cabin (matching yellow vessel)
+    const cabinGeo = new THREE.CylinderGeometry(0.95, 1.45, 0.95, 4);
+    cabinGeo.rotateY(PI / 4);
+    cabinGeo.scale(1.15, 1.0, 1.35);
+    const cabin = new THREE.Mesh(cabinGeo, yellowMat);
+    cabin.position.set(0, 2.18, -4.4);
+    cabin.castShadow = true;
+    this.group.add(cabin);
+
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.38, 1.15), glassMat);
+    visor.position.set(0, 2.18, -4.85);
+    visor.rotation.x = -0.25;
+    this.group.add(visor);
+
+    // 5. Corrugated 20ft ISO Shipping Containers (from user's CAD reference!)
+    const { map: contMap, bumpMap: contBump } = createContainerTextures();
+    const contGeo = new THREE.BoxGeometry(0.95, 0.76, 2.25);
+    const contMat = new THREE.MeshStandardMaterial({
+      map: contMap,
+      bumpMap: contBump,
+      bumpScale: 0.055,
+      roughness: 0.42,
+      metalness: 0.32
+    });
+
+    const slots = [
+      { x: -0.98, y: 2.18, z: 2.6, col: 0x94a3b8 },  // Silver/Steel ISO container
+      { x: 0.0,   y: 2.18, z: 2.6, col: 0x0284c7 },  // Ocean Blue ISO container
+      { x: 0.98,  y: 2.18, z: 2.6, col: 0xb91c1c },  // Rust Red ISO container
+      { x: -0.50, y: 2.18, z: 5.1, col: 0x15803d },  // Cargo Green ISO container
+      { x: 0.50,  y: 2.18, z: 5.1, col: 0xd97706 },  // Amber ISO container
+      { x: 0.0,   y: 2.94, z: 2.6, col: 0xcbd5e1 }   // Top-tier Steel ISO container
+    ];
+    const contInst = new THREE.InstancedMesh(contGeo, contMat, slots.length);
+    contInst.castShadow = true;
+    contInst.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    const cColor = new THREE.Color();
+    slots.forEach((s, i) => {
+      dummy.position.set(s.x, s.y, s.z);
+      dummy.updateMatrix();
+      contInst.setMatrixAt(i, dummy.matrix);
+      cColor.setHex(s.col);
+      contInst.setColorAt(i, cColor);
+    });
+    contInst.instanceMatrix.needsUpdate = true;
+    if (contInst.instanceColor) contInst.instanceColor.needsUpdate = true;
+    this.group.add(contInst);
+
+    // 6. 4 White Ribbed Life-Raft Canisters on Stern Transom (matching reference!)
+    [
+      [-1.05, 1.55, 8.65],
+      [-1.05, 1.10, 8.85],
+      [1.05,  1.55, 8.65],
+      [1.05,  1.10, 8.85]
+    ].forEach(([lx, ly, lz]) => {
+      const raft = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.52, 6, 12), whiteMat);
+      raft.rotation.z = PI / 2;
+      raft.position.set(lx, ly, lz);
+      raft.castShadow = true;
+      this.group.add(raft);
+    });
 
     // Submerged Propeller & Rudder
     this.propeller = new THREE.Group();
-    this.propeller.position.set(0, -0.22, 8.35);
+    this.propeller.position.set(0, -0.22, 8.45);
     const bronzeMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.78, roughness: 0.28 });
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.32, 10), bronzeMat);
     hub.rotation.x = PI / 2;
@@ -206,177 +351,34 @@ export class Ship {
     }
     this.group.add(this.propeller);
 
-    this.rudder = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.85, 0.65), redAntiFoulMat);
-    this.rudder.position.set(0, -0.18, 8.65);
+    this.rudder = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.85, 0.65), darkHullMat);
+    this.rudder.position.set(0, -0.18, 8.75);
     this.group.add(this.rudder);
 
-    // Bow Forecastle, Anchor Windlass & Foremast
-    const bowBulwark = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 1.32, 0.42, 14), hullDarkMat);
-    bowBulwark.scale.set(1.0, 1.0, 1.7);
-    bowBulwark.position.set(0, 1.76, -6.95);
-    bowBulwark.castShadow = true;
-    this.group.add(bowBulwark);
-
-    const windlass = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.16, 0.75, 10),
-      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 })
-    );
-    windlass.rotation.z = PI / 2;
-    windlass.position.set(0, 2.02, -6.6);
-    this.group.add(windlass);
-
-    const foremast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 2.2, 8), whiteMat);
-    foremast.position.set(0, 2.75, -7.05);
-    foremast.castShadow = true;
-    this.group.add(foremast);
-
-    // 2. InstancedMesh Shipping Containers, Railings & Bollards
-    const contGeo = new THREE.BoxGeometry(0.92, 0.68, 1.92);
-    const contMat = new THREE.MeshStandardMaterial({ roughness: 0.45, roughnessMap: weatherTex, metalness: 0.20 });
-    const containerSlots = [];
-    const palette = [0x0284c7, 0xb91c1c, 0x15803d, 0xd97706, 0x475569, 0xe2e8f0];
-
-    [-4.6, 1.1, 3.2].forEach((cz, bIdx) => {
-      [-1.0, 0, 1.0].forEach((cx, cIdx) => {
-        containerSlots.push({ x: cx, y: 1.92, z: cz, colorIdx: (bIdx * 5 + cIdx) % palette.length });
-        if ((bIdx + cIdx) % 2 === 0 || cz > 0) {
-          containerSlots.push({ x: cx, y: 2.60, z: cz, colorIdx: (bIdx * 3 + cIdx + 2) % palette.length });
-        }
-      });
-    });
-
-    const contInst = new THREE.InstancedMesh(contGeo, contMat, containerSlots.length);
-    contInst.castShadow = true;
-    contInst.receiveShadow = true;
-    const dummy = new THREE.Object3D();
-    const col = new THREE.Color();
-    containerSlots.forEach((slot, i) => {
-      dummy.position.set(slot.x, slot.y, slot.z);
-      dummy.updateMatrix();
-      contInst.setMatrixAt(i, dummy.matrix);
-      col.setHex(palette[slot.colorIdx]);
-      contInst.setColorAt(i, col);
-    });
-    contInst.instanceMatrix.needsUpdate = true;
-    if (contInst.instanceColor) contInst.instanceColor.needsUpdate = true;
-    this.group.add(contInst);
-
-    // Deck Railings & Bollards (InstancedMesh)
-    const postGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.34, 6);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5, roughness: 0.4 });
-    const railPosts = [];
-    for (let z = -5.8; z <= 4.0; z += 1.1) {
-      railPosts.push([-1.74, 1.72, z], [1.74, 1.72, z]);
-    }
-    const postInst = new THREE.InstancedMesh(postGeo, postMat, railPosts.length);
-    railPosts.forEach(([x, y, z], i) => {
-      dummy.position.set(x, y, z);
-      dummy.updateMatrix();
-      postInst.setMatrixAt(i, dummy.matrix);
-    });
-    postInst.instanceMatrix.needsUpdate = true;
-    this.group.add(postInst);
-
-    // 3. Yellow Marine Deck Cranes
-    [-3.1, 2.15].forEach(cz => {
-      const craneGroup = new THREE.Group();
-      craneGroup.position.set(-1.38, 1.58, cz);
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 1.35, 10), craneYellowMat);
-      ped.position.y = 0.68;
-      ped.castShadow = true;
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 0.52), craneYellowMat);
-      cab.position.set(0, 1.52, 0);
-      cab.castShadow = true;
-      const boom = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 2.75), craneYellowMat);
-      boom.position.set(0.16, 2.22, -0.95);
-      boom.rotation.x = 0.42;
-      boom.castShadow = true;
-      craneGroup.add(ped, cab, boom);
-      this.group.add(craneGroup);
-    });
-
-    // 4. Multi-Tier Aft Bridge Superstructure + Reflective Windows + Warm Glow
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0b1520,
-      roughness: 0.08,
-      metalness: 0.25,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      emissive: new THREE.Color(0xf59e0b),
-      emissiveIntensity: 0.14
-    });
-
-    const tier1 = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.05, 2.4), whiteMat);
-    tier1.position.set(0, 2.10, 5.5);
-    tier1.castShadow = true;
-    tier1.receiveShadow = true;
-    this.group.add(tier1);
-
-    const tier2 = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.90, 2.0), whiteMat);
-    tier2.position.set(0, 3.07, 5.65);
-    tier2.castShadow = true;
-    this.group.add(tier2);
-
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.72, 1.35), whiteMat);
-    bridge.position.set(0, 3.88, 5.55);
-    bridge.castShadow = true;
-    this.group.add(bridge);
-
-    const windows = new THREE.Mesh(new THREE.BoxGeometry(3.59, 0.28, 1.08), glassMat);
-    windows.position.set(0, 3.94, 5.48);
-    this.group.add(windows);
-
-    // Orange Lifeboats on Port & Starboard
-    [-1.65, 1.65].forEach(bx => {
-      const boat = new THREE.Mesh(new THREE.CapsuleGeometry(0.20, 0.80, 6, 10), orangeMat);
-      boat.rotation.x = PI / 2;
-      boat.position.set(bx, 2.85, 5.8);
-      boat.castShadow = true;
-      this.group.add(boat);
-    });
-
-    // Radar Mast, Rotating Scanner, SATCOM Radome & Funnel
-    const radarPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.065, 1.35, 8), whiteMat);
-    radarPole.position.set(0, 4.90, 5.65);
-    this.group.add(radarPole);
-
-    this.radarBar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.07, 0.12), whiteMat);
-    this.radarBar.position.set(0, 5.55, 5.65);
-    this.group.add(this.radarBar);
-
-    const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.38, 1.25, 14), hullDarkMat);
-    funnel.position.set(0, 3.55, 6.95);
-    funnel.castShadow = true;
-    this.group.add(funnel);
-
-    const funnelBand = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.28, 14), orangeMat);
-    funnelBand.position.set(0, 3.92, 6.95);
-    this.group.add(funnelBand);
-
-    // 5. Wing Sail Pedestal & Pivot
-    const pedPos = new THREE.Vector3(0, 1.58, -1.7);
+    // 7. Wing Sail Pedestal & Pivot on Forward-Mid Deck (clear of bridge & containers)
+    const pedPos = new THREE.Vector3(0, 1.80, -1.35);
     const pedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.34, 0.42, 0.44, 20),
+      new THREE.CylinderGeometry(0.34, 0.42, 0.40, 20),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.5 })
     );
-    pedestal.position.copy(pedPos).add(new THREE.Vector3(0, 0.22, 0));
+    pedestal.position.copy(pedPos).add(new THREE.Vector3(0, 0.20, 0));
     pedestal.castShadow = true;
     this.group.add(pedestal);
 
-    this.sailPivot.position.copy(pedPos).add(new THREE.Vector3(0, 0.44, 0));
+    this.sailPivot.position.copy(pedPos).add(new THREE.Vector3(0, 0.40, 0));
     this.group.add(this.sailPivot);
-    this.mastTopY = 2.02;
+    this.mastTopY = 2.20;
   }
 
   _buildParticlesAndFlag() {
-    // 1. Bow Spray Particles (wind-drifted)
-    const bowCount = 60;
+    // 1. Bow Spray Particles
+    const bowCount = 56;
     const bowPos = new Float32Array(bowCount * 3);
     this.sprayVel = [];
     for (let i = 0; i < bowCount; i++) {
       bowPos[i * 3] = (Math.random() - 0.5) * 1.4;
       bowPos[i * 3 + 1] = 0.2 + Math.random() * 0.9;
-      bowPos[i * 3 + 2] = -8.4 + Math.random() * 1.4;
+      bowPos[i * 3 + 2] = -8.8 + Math.random() * 1.4;
       this.sprayVel.push({
         vx: (Math.random() - 0.5) * 2.0,
         vy: 1.1 + Math.random() * 2.2,
@@ -392,14 +394,14 @@ export class Ship {
     );
     this.group.add(this.bowSpray);
 
-    // 2. Aerated Stern Propeller Wash Particles (natural foam dots, no flat triangle)
-    const washCount = 55;
+    // 2. Aerated Stern Propeller Wash Particles
+    const washCount = 50;
     const washPos = new Float32Array(washCount * 3);
     this.washVel = [];
     for (let i = 0; i < washCount; i++) {
       washPos[i * 3] = (Math.random() - 0.5) * 1.0;
       washPos[i * 3 + 1] = 0.08;
-      washPos[i * 3 + 2] = 8.4 + Math.random() * 7.5;
+      washPos[i * 3 + 2] = 8.6 + Math.random() * 7.5;
       this.washVel.push({
         vx: (Math.random() - 0.5) * 0.6,
         vz: 2.0 + Math.random() * 2.4,
@@ -410,11 +412,11 @@ export class Ship {
     washGeo.setAttribute("position", new THREE.BufferAttribute(washPos, 3));
     this.propWash = new THREE.Points(
       washGeo,
-      new THREE.PointsMaterial({ color: 0xe0f2fe, size: 0.30, transparent: true, opacity: 0.42, depthWrite: false })
+      new THREE.PointsMaterial({ color: 0xe0f2fe, size: 0.28, transparent: true, opacity: 0.42, depthWrite: false })
     );
     this.group.add(this.propWash);
 
-    // 3. Vertex-Animated Mast Flag
+    // 3. Vertex-Animated Stern Flag
     const flagGeo = new THREE.PlaneGeometry(0.85, 0.45, 10, 4);
     flagGeo.translate(0.425, 0, 0);
     this.flagBasePos = flagGeo.attributes.position.array.slice();
@@ -422,8 +424,15 @@ export class Ship {
       flagGeo,
       new THREE.MeshStandardMaterial({ color: 0xdc2626, side: THREE.DoubleSide, roughness: 0.6 })
     );
-    this.flagMesh.position.set(0, 5.15, 5.65);
+    this.flagMesh.position.set(0, 2.75, 7.35);
     this.group.add(this.flagMesh);
+
+    const flagPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.03, 1.1, 8),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6, roughness: 0.3 })
+    );
+    flagPole.position.set(0, 2.35, 7.35);
+    this.group.add(flagPole);
   }
 
   update(dt, elapsed, getWaveHeight, {
@@ -435,19 +444,18 @@ export class Ship {
   } = {}) {
     const safeDt = Math.min(dt, 0.05);
 
-    // 6-point hull wave probing (Bow, Stern, Port-Fore, Stbd-Fore, Port-Aft, Stbd-Aft)
-    const hBow = getWaveHeight(0, -7.8, elapsed);
-    const hStern = getWaveHeight(0, 7.8, elapsed);
-    const hPF = getWaveHeight(-1.8, -3.5, elapsed);
-    const hSF = getWaveHeight(1.8, -3.5, elapsed);
-    const hPA = getWaveHeight(-1.8, 3.5, elapsed);
-    const hSA = getWaveHeight(1.8, 3.5, elapsed);
+    const hBow = getWaveHeight(0, -8.2, elapsed);
+    const hStern = getWaveHeight(0, 8.2, elapsed);
+    const hPF = getWaveHeight(-1.9, -3.5, elapsed);
+    const hSF = getWaveHeight(1.9, -3.5, elapsed);
+    const hPA = getWaveHeight(-1.9, 3.5, elapsed);
+    const hSA = getWaveHeight(1.9, 3.5, elapsed);
 
     const targetHeave = (hBow + hStern + hPF + hSF + hPA + hSA) / 6;
-    const targetPitch = Math.atan2(hBow - hStern, 15.6);
+    const targetPitch = Math.atan2(hBow - hStern, 16.4);
     const portAvg = (hPF + hPA) * 0.5;
     const stbdAvg = (hSF + hSA) * 0.5;
-    const targetRoll = Math.atan2(portAvg - stbdAvg, 3.6) - windHeel - rudder * shipSpeed * 0.005;
+    const targetRoll = Math.atan2(portAvg - stbdAvg, 3.8) - windHeel - rudder * shipSpeed * 0.005;
 
     const stiffness = 13.0;
     const damping = 5.4;
@@ -467,13 +475,10 @@ export class Ship {
 
     this.propeller.rotation.z += safeDt * (2.5 + shipSpeed * 1.4);
     this.rudder.rotation.y = rudder;
-    this.radarBar.rotation.y += safeDt * 2.2;
 
-    // Wind drift vector in ship-local XZ
     const windFlowX = -Math.sin(windDir) * (windSpeed * 0.12);
     const windFlowZ = Math.cos(windDir) * (windSpeed * 0.12);
 
-    // Bow spray particles
     const bowArr = this.bowSpray.geometry.attributes.position.array;
     const sprayRate = Math.min(1.5, 0.35 + shipSpeed * 0.09);
     for (let i = 0; i < this.sprayVel.length; i++) {
@@ -483,7 +488,7 @@ export class Ship {
         p.life = 0;
         bowArr[i * 3] = (Math.random() - 0.5) * 1.1;
         bowArr[i * 3 + 1] = 0.25;
-        bowArr[i * 3 + 2] = -8.45;
+        bowArr[i * 3 + 2] = -8.85;
       } else {
         bowArr[i * 3] += (p.vx + windFlowX * 0.5) * safeDt;
         bowArr[i * 3 + 1] += (p.vy - 4.8 * p.life) * safeDt;
@@ -492,7 +497,6 @@ export class Ship {
     }
     this.bowSpray.geometry.attributes.position.needsUpdate = true;
 
-    // Stern propeller wash particles
     const washArr = this.propWash.geometry.attributes.position.array;
     for (let i = 0; i < this.washVel.length; i++) {
       const p = this.washVel[i];
@@ -501,7 +505,7 @@ export class Ship {
         p.life = 0;
         washArr[i * 3] = (Math.random() - 0.5) * 0.7;
         washArr[i * 3 + 1] = 0.08;
-        washArr[i * 3 + 2] = 8.4;
+        washArr[i * 3 + 2] = 8.6;
       } else {
         washArr[i * 3] += p.vx * safeDt;
         washArr[i * 3 + 2] += p.vz * (0.4 + shipSpeed * 0.14) * safeDt;
@@ -509,7 +513,6 @@ export class Ship {
     }
     this.propWash.geometry.attributes.position.needsUpdate = true;
 
-    // Vertex-animated mast flag aligned with apparent wind
     this.flagMesh.rotation.y = Math.atan2(windFlowZ, windFlowX);
     const fArr = this.flagMesh.geometry.attributes.position.array;
     const flutterAmp = 0.04 + Math.min(0.12, windSpeed * 0.008);
