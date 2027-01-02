@@ -219,95 +219,129 @@
     ctx.clearRect(0, 0, w, h);
 
     const cx = w * 0.5;
-    const cy = h * 0.52;
-    const compassR = Math.min(w, h) * 0.41;
+    const cy = h * 0.60;
+    const tiltY = 0.58; // 3D perspective foreshortening for the ocean plane
+    const compassR = Math.min(w * 0.42, (h * 0.70) / tiltY);
+    const horizonY = h * 0.18;
 
-    // 1. Realistic Volumetric Sea / Ocean Surface
-    const seaGrad = ctx.createRadialGradient(cx, cy, 30, cx, cy, Math.max(w, h) * 0.78);
-    seaGrad.addColorStop(0, "#194a69");
-    seaGrad.addColorStop(0.55, "#11354d");
-    seaGrad.addColorStop(1, "#091e2e");
+    // Helper to project (wx, wy, wz) in 3D ship-local space onto 2D screen
+    const proj = (wx, wy, wz = 0) => ({
+      x: cx + wx,
+      y: cy + wy * tiltY - wz
+    });
+
+    // 1. Real 3D Ocean Sky + Horizon + Perspective Sea Surface
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+    skyGrad.addColorStop(0, "#7ab0d4");
+    skyGrad.addColorStop(0.65, "#b7d8ee");
+    skyGrad.addColorStop(1, "#dfeef8");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, horizonY);
+
+    // Distant sunlit haze glow near horizon
+    const sunGlow = ctx.createRadialGradient(w * 0.72, horizonY, 8, w * 0.72, horizonY, w * 0.45);
+    sunGlow.addColorStop(0, "rgba(255, 250, 235, 0.55)");
+    sunGlow.addColorStop(1, "rgba(255, 250, 235, 0)");
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(0, 0, w, horizonY);
+
+    // Deep 3D Ocean body from horizon to foreground
+    const seaGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+    seaGrad.addColorStop(0, "#246388");
+    seaGrad.addColorStop(0.25, "#174b6d");
+    seaGrad.addColorStop(0.65, "#0e3550");
+    seaGrad.addColorStop(1, "#071e30");
     ctx.fillStyle = seaGrad;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, horizonY, w, h - horizonY);
 
-    // Volumetric ocean swells (shaded troughs + sunlit wave crests + subtle whitecaps)
-    state.waveTime = (state.waveTime || 0) + 0.022 * (0.6 + state.shipSpeed / 10);
+    // Crisp distant horizon line
+    ctx.strokeStyle = "rgba(224, 242, 254, 0.65)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    ctx.lineTo(w, horizonY);
+    ctx.stroke();
+
+    // 3D Perspective Volumetric Ocean Swells (near-to-far depth scaling)
+    state.waveTime = (state.waveTime || 0) + 0.024 * (0.6 + state.shipSpeed / 10);
     const t = state.waveTime;
-    const swellSpacing = 32;
-    const swellPhase = (t * 14) % swellSpacing;
+    const numRows = 16;
 
     ctx.save();
-    for (let baseY = -swellSpacing * 2 + swellPhase; baseY < h + swellSpacing * 2; baseY += swellSpacing) {
-      // Shaded wave body (trough-to-crest volume)
+    ctx.beginPath();
+    ctx.rect(0, horizonY, w, h - horizonY);
+    ctx.clip();
+
+    for (let i = 0; i < numRows; i++) {
+      // Depth parameter d in [0..1] from horizon to bottom, animated forward
+      const dRaw = ((i / numRows) + (t * 0.055)) % 1;
+      const d = Math.pow(dRaw, 1.75); // perspective spacing
+      const baseY = horizonY + d * (h - horizonY + 35);
+      const amp = 1.5 + d * 8.5;
+      const freq = 0.038 - d * 0.02;
+      const bandH = 6 + d * 24;
+
       ctx.beginPath();
-      for (let x = 0; x <= w; x += 18) {
+      for (let x = 0; x <= w; x += 14) {
         const wy =
           baseY +
-          Math.sin(x * 0.018 + t * 0.9 + baseY * 0.02) * 7.5 +
-          Math.cos(x * 0.041 - t * 0.65 + baseY * 0.03) * 3.5;
+          Math.sin(x * freq + t * 1.1 + i * 1.3) * amp +
+          Math.cos(x * freq * 1.9 - t * 0.8 + i) * (amp * 0.4);
         if (x === 0) ctx.moveTo(x, wy);
         else ctx.lineTo(x, wy);
       }
-      ctx.lineTo(w, baseY + swellSpacing * 0.72);
-      ctx.lineTo(0, baseY + swellSpacing * 0.72);
+      ctx.lineTo(w, baseY + bandH);
+      ctx.lineTo(0, baseY + bandH);
       ctx.closePath();
 
-      const waveGrad = ctx.createLinearGradient(0, baseY - 10, 0, baseY + swellSpacing * 0.72);
-      waveGrad.addColorStop(0, "rgba(186, 230, 253, 0.13)");
-      waveGrad.addColorStop(0.32, "rgba(56, 189, 248, 0.04)");
-      waveGrad.addColorStop(0.75, "rgba(4, 18, 30, 0.28)");
-      waveGrad.addColorStop(1, "rgba(4, 18, 30, 0)");
-      ctx.fillStyle = waveGrad;
+      const wg = ctx.createLinearGradient(0, baseY - amp, 0, baseY + bandH);
+      wg.addColorStop(0, `rgba(186, 230, 253, ${0.06 + d * 0.13})`);
+      wg.addColorStop(0.35, `rgba(56, 189, 248, ${0.02 + d * 0.04})`);
+      wg.addColorStop(0.8, `rgba(3, 15, 26, ${0.14 + d * 0.24})`);
+      wg.addColorStop(1, "rgba(3, 15, 26, 0)");
+      ctx.fillStyle = wg;
       ctx.fill();
 
-      // Sunlit volumetric crest specular ridge
-      ctx.strokeStyle = "rgba(224, 242, 254, 0.16)";
-      ctx.lineWidth = 1.6;
+      // Sunlit wave crest ridge
+      ctx.strokeStyle = `rgba(224, 242, 254, ${0.08 + d * 0.16})`;
+      ctx.lineWidth = 0.8 + d * 1.2;
       ctx.beginPath();
-      for (let x = 0; x <= w; x += 18) {
+      for (let x = 0; x <= w; x += 14) {
         const wy =
           baseY +
-          Math.sin(x * 0.018 + t * 0.9 + baseY * 0.02) * 7.5 +
-          Math.cos(x * 0.041 - t * 0.65 + baseY * 0.03) * 3.5;
+          Math.sin(x * freq + t * 1.1 + i * 1.3) * amp +
+          Math.cos(x * freq * 1.9 - t * 0.8 + i) * (amp * 0.4);
         if (x === 0) ctx.moveTo(x, wy);
         else ctx.lineTo(x, wy);
-      }
-      ctx.stroke();
-
-      // Subtle secondary cross-swell highlight
-      ctx.strokeStyle = "rgba(125, 211, 252, 0.07)";
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      for (let x = 0; x <= w; x += 24) {
-        const wy2 = baseY + 11 + Math.sin(x * 0.03 - t * 1.1 + baseY * 0.05) * 4.5;
-        if (x === 0) ctx.moveTo(x, wy2);
-        else ctx.lineTo(x, wy2);
       }
       ctx.stroke();
     }
     ctx.restore();
 
-    // 2. Crisp Wind Lines across the ocean
+    // 2. 3D Wind Lines across the ocean plane
     const awaRad = (res.normAwa * Math.PI) / 180;
     const flowUx = -Math.sin(awaRad);
     const flowUy = Math.cos(awaRad);
     const speedFactor = 0.0028 * (state.speed / 8);
 
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, horizonY, w, h - horizonY);
+    ctx.clip();
     ctx.lineCap = "round";
     for (const p of state.particles) {
       p.x = (p.x + flowUx * speedFactor + 1) % 1;
-      p.y = (p.y + flowUy * speedFactor + 1) % 1;
+      p.y = (p.y + flowUy * speedFactor * tiltY + 1) % 1;
       const px = p.x * w;
-      const py = p.y * h;
+      const py = horizonY + p.y * (h - horizonY);
       const ex = px + flowUx * p.len;
-      const ey = py + flowUy * p.len;
+      const ey = py + flowUy * tiltY * p.len;
       const lineGrad = ctx.createLinearGradient(px, py, ex, ey);
       lineGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
       lineGrad.addColorStop(0.55, `rgba(241, 245, 249, ${p.alpha})`);
       lineGrad.addColorStop(1, `rgba(255, 255, 255, ${Math.min(0.85, p.alpha + 0.2)})`);
       ctx.strokeStyle = lineGrad;
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.moveTo(px, py);
       ctx.lineTo(ex, ey);
@@ -315,12 +349,12 @@
     }
     ctx.restore();
 
-    // 3. Subtle Compass Ring
+    // 3. 3D Perspective Compass Ring on Water Plane
     ctx.save();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.20)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
     ctx.lineWidth = 1.25;
     ctx.beginPath();
-    ctx.arc(cx, cy, compassR, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, compassR, compassR * tiltY, 0, 0, Math.PI * 2);
     ctx.stroke();
 
     for (let deg = 0; deg < 360; deg += 15) {
@@ -331,243 +365,312 @@
       ctx.strokeStyle = isMajor ? "rgba(255, 255, 255, 0.48)" : "rgba(255, 255, 255, 0.18)";
       ctx.lineWidth = isMajor ? 1.4 : 1;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1 * tiltY);
+      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2 * tiltY);
       ctx.stroke();
 
       if (deg % 90 === 0) {
-        ctx.fillStyle = deg === 0 ? "#e2e8f0" : "rgba(226, 232, 240, 0.78)";
-        ctx.font = "600 10.5px Inter, Segoe UI, sans-serif";
+        ctx.fillStyle = deg === 0 ? "#ffffff" : "rgba(226, 232, 240, 0.85)";
+        ctx.font = "600 10.5px Inter, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const lbl = deg === 0 ? "BOW 0°" : `${deg}°`;
-        ctx.fillText(lbl, cx + Math.cos(a) * (compassR + 18), cy + Math.sin(a) * (compassR + 18));
+        ctx.fillText(lbl, cx + Math.cos(a) * (compassR + 18), cy + Math.sin(a) * (compassR + 18) * tiltY);
       }
     }
     ctx.restore();
 
-    // 4. Kelvin Ship Wake & Bow Wave
-    const hullLen = Math.min(compassR * 1.16, 174);
+    // 4. 3D Kelvin Ship Wake on Ocean Plane
+    const hullLen = Math.min(compassR * 1.15, 165);
     const hullW = hullLen * 0.30;
     const wakeStrength = Math.min(1, 0.35 + state.shipSpeed / 18);
 
     ctx.save();
-    // Stern foam wash
-    const washGrad = ctx.createLinearGradient(cx, cy + hullLen * 0.46, cx, cy + hullLen * 1.18);
-    washGrad.addColorStop(0, `rgba(241, 245, 249, ${0.32 * wakeStrength})`);
-    washGrad.addColorStop(0.5, `rgba(224, 242, 254, ${0.14 * wakeStrength})`);
+    const w0L = proj(-hullW * 0.45, hullLen * 0.48);
+    const w1L = proj(-hullW * 1.35, hullLen * 1.18);
+    const w1R = proj(hullW * 1.35, hullLen * 1.18);
+    const w0R = proj(hullW * 0.45, hullLen * 0.48);
+    const washGrad = ctx.createLinearGradient(cx, w0L.y, cx, w1L.y);
+    washGrad.addColorStop(0, `rgba(241, 245, 249, ${0.36 * wakeStrength})`);
+    washGrad.addColorStop(0.55, `rgba(224, 242, 254, ${0.15 * wakeStrength})`);
     washGrad.addColorStop(1, "rgba(224, 242, 254, 0)");
     ctx.fillStyle = washGrad;
     ctx.beginPath();
-    ctx.moveTo(cx - hullW * 0.45, cy + hullLen * 0.48);
-    ctx.lineTo(cx - hullW * 1.35, cy + hullLen * 1.18);
-    ctx.lineTo(cx + hullW * 1.35, cy + hullLen * 1.18);
-    ctx.lineTo(cx + hullW * 0.45, cy + hullLen * 0.48);
+    ctx.moveTo(w0L.x, w0L.y);
+    ctx.lineTo(w1L.x, w1L.y);
+    ctx.lineTo(w1R.x, w1R.y);
+    ctx.lineTo(w0R.x, w0R.y);
     ctx.closePath();
     ctx.fill();
 
-    // Kelvin V-wake arms
-    ctx.strokeStyle = `rgba(248, 250, 252, ${0.28 * wakeStrength})`;
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = `rgba(248, 250, 252, ${0.30 * wakeStrength})`;
+    ctx.lineWidth = 2;
+    const kStartL = proj(-hullW * 0.22, -hullLen * 0.44);
+    const kCtrlL = proj(-hullW * 1.15, hullLen * 0.15);
+    const kEndL = proj(-hullW * 2.1, hullLen * 1.05);
+    const kStartR = proj(hullW * 0.22, -hullLen * 0.44);
+    const kCtrlR = proj(hullW * 1.15, hullLen * 0.15);
+    const kEndR = proj(hullW * 2.1, hullLen * 1.05);
     ctx.beginPath();
-    ctx.moveTo(cx - hullW * 0.25, cy - hullLen * 0.45);
-    ctx.quadraticCurveTo(cx - hullW * 1.1, cy + hullLen * 0.15, cx - hullW * 2.1, cy + hullLen * 1.05);
-    ctx.moveTo(cx + hullW * 0.25, cy - hullLen * 0.45);
-    ctx.quadraticCurveTo(cx + hullW * 1.1, cy + hullLen * 0.15, cx + hullW * 2.1, cy + hullLen * 1.05);
+    ctx.moveTo(kStartL.x, kStartL.y);
+    ctx.quadraticCurveTo(kCtrlL.x, kCtrlL.y, kEndL.x, kEndL.y);
+    ctx.moveTo(kStartR.x, kStartR.y);
+    ctx.quadraticCurveTo(kCtrlR.x, kCtrlR.y, kEndR.x, kEndR.y);
     ctx.stroke();
     ctx.restore();
 
-    // 5. Realistic Modelled Ship Hull (3D-shaded top-down)
-    ctx.save();
-    ctx.translate(cx, cy);
+    // 5. 3D Extruded Modelled Ship Hull
+    const hullPts = (scale = 1) => [
+      [0, -hullLen * 0.56 * scale],
+      [hullW * 0.62 * scale, -hullLen * 0.34 * scale],
+      [hullW * 0.90 * scale, -hullLen * 0.06 * scale],
+      [hullW * 0.85 * scale, hullLen * 0.42 * scale],
+      [hullW * 0.56 * scale, hullLen * 0.50 * scale],
+      [-hullW * 0.56 * scale, hullLen * 0.50 * scale],
+      [-hullW * 0.85 * scale, hullLen * 0.42 * scale],
+      [-hullW * 0.90 * scale, -hullLen * 0.06 * scale],
+      [-hullW * 0.62 * scale, -hullLen * 0.34 * scale]
+    ];
 
-    const traceHull = (scale = 1) => {
+    const trace3DPoly = (pts, z) => {
       ctx.beginPath();
-      ctx.moveTo(0, -hullLen * 0.56 * scale);
-      ctx.bezierCurveTo(hullW * 0.72 * scale, -hullLen * 0.34 * scale, hullW * 0.94 * scale, -hullLen * 0.05 * scale, hullW * 0.86 * scale, hullLen * 0.44 * scale);
-      ctx.lineTo(hullW * 0.56 * scale, hullLen * 0.50 * scale);
-      ctx.lineTo(-hullW * 0.56 * scale, hullLen * 0.50 * scale);
-      ctx.lineTo(-hullW * 0.86 * scale, hullLen * 0.44 * scale);
-      ctx.bezierCurveTo(-hullW * 0.94 * scale, -hullLen * 0.05 * scale, -hullW * 0.72 * scale, -hullLen * 0.34 * scale, 0, -hullLen * 0.56 * scale);
+      pts.forEach(([x, y], i) => {
+        const p = proj(x, y, z);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
       ctx.closePath();
     };
 
+    const freeboard = 12;
+
     // Hull shadow on water
     ctx.save();
-    ctx.translate(5, 7);
-    traceHull(1.01);
-    ctx.fillStyle = "rgba(5, 18, 28, 0.42)";
+    trace3DPoly(hullPts(1.04), -1);
+    ctx.fillStyle = "rgba(4, 15, 25, 0.42)";
     ctx.fill();
     ctx.restore();
 
-    // Outer hull shell (dark marine steel)
-    traceHull(1);
-    const hullGrad = ctx.createLinearGradient(-hullW, 0, hullW, 0);
-    hullGrad.addColorStop(0, "#1e293b");
-    hullGrad.addColorStop(0.35, "#334155");
-    hullGrad.addColorStop(0.75, "#475569");
-    hullGrad.addColorStop(1, "#1e293b");
-    ctx.fillStyle = hullGrad;
+    // 3D Extruded Hull Freeboard Sides (waterline z=0 to deck z=freeboard)
+    const basePts = hullPts(1);
+    for (let i = 0; i < basePts.length; i++) {
+      const [x1, y1] = basePts[i];
+      const [x2, y2] = basePts[(i + 1) % basePts.length];
+      // Draw visible front/side hull walls
+      const p1b = proj(x1, y1, 0);
+      const p2b = proj(x2, y2, 0);
+      const p2t = proj(x2, y2, freeboard);
+      const p1t = proj(x1, y1, freeboard);
+      ctx.beginPath();
+      ctx.moveTo(p1b.x, p1b.y);
+      ctx.lineTo(p2b.x, p2b.y);
+      ctx.lineTo(p2t.x, p2t.y);
+      ctx.lineTo(p1t.x, p1t.y);
+      ctx.closePath();
+      const isStarboard = x1 + x2 >= 0;
+      ctx.fillStyle = isStarboard ? "#1e293b" : "#334155";
+      ctx.fill();
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+
+    // 3D Main Deck at z = freeboard
+    trace3DPoly(hullPts(1), freeboard);
+    const deckOuterGrad = ctx.createLinearGradient(cx - hullW, cy, cx + hullW, cy);
+    deckOuterGrad.addColorStop(0, "#475569");
+    deckOuterGrad.addColorStop(0.5, "#64748b");
+    deckOuterGrad.addColorStop(1, "#334155");
+    ctx.fillStyle = deckOuterGrad;
     ctx.fill();
     ctx.strokeStyle = "#94a3b8";
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    // Main shaded deck inside bulwarks
-    traceHull(0.89);
-    const deckGrad = ctx.createLinearGradient(-hullW * 0.7, -hullLen * 0.4, hullW * 0.7, hullLen * 0.4);
+    trace3DPoly(hullPts(0.88), freeboard);
+    const deckGrad = ctx.createLinearGradient(cx - hullW, cy - hullLen * 0.3, cx + hullW, cy + hullLen * 0.3);
     deckGrad.addColorStop(0, "#cbd5e1");
     deckGrad.addColorStop(0.5, "#94a3b8");
     deckGrad.addColorStop(1, "#64748b");
     ctx.fillStyle = deckGrad;
     ctx.fill();
-    ctx.strokeStyle = "#475569";
-    ctx.lineWidth = 1;
-    ctx.stroke();
 
-    // Forecastle raised deck at bow
-    ctx.fillStyle = "#e2e8f0";
-    ctx.beginPath();
-    ctx.moveTo(0, -hullLen * 0.49);
-    ctx.bezierCurveTo(hullW * 0.52, -hullLen * 0.34, hullW * 0.64, -hullLen * 0.24, hullW * 0.66, -hullLen * 0.22);
-    ctx.lineTo(-hullW * 0.66, -hullLen * 0.22);
-    ctx.bezierCurveTo(-hullW * 0.64, -hullLen * 0.24, -hullW * 0.52, -hullLen * 0.34, 0, -hullLen * 0.49);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "#64748b";
-    ctx.lineWidth = 0.9;
-    ctx.stroke();
+    // Helper for 3D extruded rectangular deck blocks (hatches & bridge)
+    const draw3DBox = (x, y, bw, bh, z0, hZ, topColor, frontColor, sideColor) => {
+      const fBL = proj(x, y + bh, z0);
+      const fBR = proj(x + bw, y + bh, z0);
+      const tBR = proj(x + bw, y + bh, z0 + hZ);
+      const tBL = proj(x, y + bh, z0 + hZ);
+      const tTR = proj(x + bw, y, z0 + hZ);
+      const tTL = proj(x, y, z0 + hZ);
+      const fTR = proj(x + bw, y, z0);
 
-    // Cargo hatch covers (3D beveled)
-    const drawHatch = (hx, hy, hw, hh) => {
-      ctx.fillStyle = "#475569";
-      ctx.fillRect(hx + 1.5, hy + 1.5, hw, hh);
-      const hg = ctx.createLinearGradient(hx, hy, hx + hw, hy + hh);
-      hg.addColorStop(0, "#94a3b8");
-      hg.addColorStop(1, "#64748b");
-      ctx.fillStyle = hg;
-      ctx.fillRect(hx, hy, hw, hh);
-      ctx.strokeStyle = "#cbd5e1";
+      // Front face
+      ctx.fillStyle = frontColor;
+      ctx.beginPath();
+      ctx.moveTo(fBL.x, fBL.y); ctx.lineTo(fBR.x, fBR.y);
+      ctx.lineTo(tBR.x, tBR.y); ctx.lineTo(tBL.x, tBL.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Right side face
+      ctx.fillStyle = sideColor;
+      ctx.beginPath();
+      ctx.moveTo(fBR.x, fBR.y); ctx.lineTo(fTR.x, fTR.y);
+      ctx.lineTo(tTR.x, tTR.y); ctx.lineTo(tBR.x, tBR.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Top face
+      ctx.fillStyle = topColor;
+      ctx.beginPath();
+      ctx.moveTo(tTL.x, tTL.y); ctx.lineTo(tTR.x, tTR.y);
+      ctx.lineTo(tBR.x, tBR.y); ctx.lineTo(tBL.x, tBL.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(71, 85, 105, 0.55)";
       ctx.lineWidth = 0.8;
-      ctx.strokeRect(hx, hy, hw, hh);
+      ctx.stroke();
     };
-    drawHatch(-hullW * 0.48, -hullLen * 0.18, hullW * 0.96, hullLen * 0.15);
-    drawHatch(-hullW * 0.48, hullLen * 0.04, hullW * 0.96, hullLen * 0.17);
 
-    // Aft Bridge Superstructure (white marine cabin + dark tinted windows + funnel)
-    const brW = hullW * 1.12;
-    const brH = hullLen * 0.18;
-    const brY = hullLen * 0.25;
-    ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
-    ctx.fillRect(-brW * 0.48 + 3, brY + 3, brW * 0.96, brH);
-    ctx.fillStyle = "#f8fafc";
-    ctx.strokeStyle = "#64748b";
-    ctx.lineWidth = 1;
-    ctx.fillRect(-brW * 0.48, brY, brW * 0.96, brH);
-    ctx.strokeRect(-brW * 0.48, brY, brW * 0.96, brH);
+    // 3D Cargo Hatches
+    draw3DBox(-hullW * 0.48, -hullLen * 0.22, hullW * 0.96, hullLen * 0.14, freeboard, 6, "#cbd5e1", "#64748b", "#475569");
+    draw3DBox(-hullW * 0.48, hullLen * 0.03, hullW * 0.96, hullLen * 0.15, freeboard, 6, "#cbd5e1", "#64748b", "#475569");
 
-    // Bridge wing & wheelhouse roof
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(-brW * 0.56, brY + 2, brW * 1.12, brH * 0.34);
-    ctx.strokeRect(-brW * 0.56, brY + 2, brW * 1.12, brH * 0.34);
-    // Dark wheelhouse windows strip
-    ctx.fillStyle = "#1e293b";
-    ctx.fillRect(-brW * 0.42, brY + 1, brW * 0.84, 3);
-    // Funnel / radar mast
-    ctx.fillStyle = "#334155";
+    // 3D Aft Bridge Superstructure (2 tiers + wheelhouse windows + funnel)
+    const brW = hullW * 1.04;
+    const brH = hullLen * 0.16;
+    const brY = hullLen * 0.24;
+    draw3DBox(-brW * 0.48, brY, brW * 0.96, brH, freeboard, 14, "#f8fafc", "#cbd5e1", "#94a3b8");
+    draw3DBox(-brW * 0.54, brY + 2, brW * 1.08, brH * 0.48, freeboard + 14, 9, "#ffffff", "#e2e8f0", "#cbd5e1");
+
+    // Dark wraparound wheelhouse windows on top bridge tier
+    const wL = proj(-brW * 0.42, brY + 2, freeboard + 18);
+    const wR = proj(brW * 0.42, brY + 2, freeboard + 18);
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, brY + brH * 0.72, 4.2, 0, Math.PI * 2);
+    ctx.moveTo(wL.x, wL.y);
+    ctx.lineTo(wR.x, wR.y);
+    ctx.stroke();
+
+    // 3D Funnel
+    const funBase = proj(0, brY + brH * 0.72, freeboard + 14);
+    const funTop = proj(0, brY + brH * 0.72, freeboard + 28);
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(funBase.x, funBase.y);
+    ctx.lineTo(funTop.x, funTop.y);
+    ctx.stroke();
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.ellipse(funTop.x, funTop.y, 3.5, 2, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sail Pedestal / Turntable Ring on Deck
-    const mastY = -hullLen * 0.03;
+    // 3D Sail Pedestal / Turntable Ring on Deck
+    const mastLocalY = -hullLen * 0.04;
+    const pedBase = proj(0, mastLocalY, freeboard);
     ctx.fillStyle = "#334155";
     ctx.beginPath();
-    ctx.arc(0, mastY, 10, 0, Math.PI * 2);
+    ctx.ellipse(pedBase.x, pedBase.y, 10, 10 * tiltY, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // 6. 3D Extruded Rigid Wing Sail (Wortmann FX 76-100)
+    const sailChordPx = 42 + Math.min(24, state.chord * 4);
+    const sailHeightPx = 38 + Math.min(52, state.span * 2.5);
+    const leCompassDeg = res.normAwa - res.tack * state.aoa;
+    const leCanvasAngle = ((leCompassDeg - 90) * Math.PI) / 180;
+    const cosA = Math.cos(leCanvasAngle + Math.PI);
+    const sinA = Math.sin(leCanvasAngle + Math.PI);
+
+    // Transform airfoil (xc, yc) to 3D deck-local (wx, wy)
+    const foilLocalPts = state.coords.map(([xc, yc]) => {
+      const lx = (xc - 0.35) * sailChordPx;
+      const ly = yc * sailChordPx * 1.45;
+      return [lx * cosA - ly * sinA, mastLocalY + lx * sinA + ly * cosA];
+    });
+
+    // Sail cast shadow onto deck/water
+    ctx.save();
+    ctx.beginPath();
+    foilLocalPts.forEach(([wx, wy], idx) => {
+      const p = proj(wx + 12, wy + 10, freeboard);
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.closePath();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.28)";
+    ctx.fill();
+    ctx.restore();
+
+    // Extruded 3D wing sail surface quads (drawn back-to-front by screen Y)
+    const zBot = freeboard + 2;
+    const zTop = zBot + sailHeightPx;
+    const quads = [];
+    for (let i = 0; i < foilLocalPts.length - 1; i++) {
+      const [x1, y1] = foilLocalPts[i];
+      const [x2, y2] = foilLocalPts[i + 1];
+      const b1 = proj(x1, y1, zBot);
+      const b2 = proj(x2, y2, zBot);
+      const t2 = proj(x2, y2, zTop);
+      const t1 = proj(x1, y1, zTop);
+      const nx = -(y2 - y1);
+      const ny = x2 - x1;
+      const nLen = Math.hypot(nx, ny) || 1;
+      // Directional sunlight from upper-left-front
+      const light = Math.max(0, Math.min(1, ((nx / nLen) * -0.5 + (ny / nLen) * 0.75 + 0.5) * 0.65));
+      const shade = Math.round(185 + light * 65);
+      quads.push({
+        depth: (y1 + y2) * 0.5,
+        pts: [b1, b2, t2, t1],
+        color: `rgb(${shade}, ${Math.min(255, shade + 4)}, ${Math.min(255, shade + 10)})`
+      });
+    }
+    quads.sort((a, b) => a.depth - b.depth);
+    for (const q of quads) {
+      ctx.beginPath();
+      ctx.moveTo(q.pts[0].x, q.pts[0].y);
+      ctx.lineTo(q.pts[1].x, q.pts[1].y);
+      ctx.lineTo(q.pts[2].x, q.pts[2].y);
+      ctx.lineTo(q.pts[3].x, q.pts[3].y);
+      ctx.closePath();
+      ctx.fillStyle = q.color;
+      ctx.fill();
+      ctx.strokeStyle = q.color;
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+    }
+
+    // 3D Top Airfoil Cap at zTop
+    ctx.save();
+    ctx.beginPath();
+    foilLocalPts.forEach(([wx, wy], idx) => {
+      const p = proj(wx, wy, zTop);
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.strokeStyle = "#334155";
     ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.restore();
 
-    // 6. Modelled Rigid Wing Sail (Wortmann FX 76-100 with 3D shading & deck shadow)
-    const sailX = cx;
-    const sailY = cy - hullLen * 0.03;
-    const sailChordPx = 48 + state.chord * 10;
-
-    const leCompassDeg = res.normAwa - res.tack * state.aoa;
-    const leCanvasAngle = ((leCompassDeg - 90) * Math.PI) / 180;
-
-    const drawAirfoilPath = (ox, oy) => {
-      ctx.save();
-      ctx.translate(sailX + ox, sailY + oy);
-      ctx.rotate(leCanvasAngle + Math.PI);
-      const scaleX = sailChordPx;
-      const scaleY = sailChordPx * 1.42;
-      ctx.beginPath();
-      state.coords.forEach(([xc, yc], idx) => {
-        const px = (xc - 0.35) * scaleX;
-        const py = yc * scaleY;
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.closePath();
-      ctx.restore();
-    };
-
-    // Sail shadow on deck/water
-    drawAirfoilPath(7, 9);
-    ctx.fillStyle = "rgba(15, 23, 42, 0.34)";
-    ctx.fill();
-
-    // 3D-shaded composite wing sail
-    ctx.save();
-    ctx.translate(sailX, sailY);
-    ctx.rotate(leCanvasAngle + Math.PI);
-    const scaleX = sailChordPx;
-    const scaleY = sailChordPx * 1.42;
-    const sailGrad = ctx.createLinearGradient(-0.35 * scaleX, -0.1 * scaleY, 0.65 * scaleX, 0.1 * scaleY);
-    sailGrad.addColorStop(0, "#ffffff");
-    sailGrad.addColorStop(0.45, "#f1f5f9");
-    sailGrad.addColorStop(1, "#cbd5e1");
-
-    ctx.fillStyle = sailGrad;
-    ctx.strokeStyle = "#1e293b";
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    state.coords.forEach(([xc, yc], idx) => {
-      const px = (xc - 0.35) * scaleX;
-      const py = yc * scaleY;
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Internal chord/spar line & mast cap
-    ctx.strokeStyle = "rgba(71, 85, 105, 0.45)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-0.32 * scaleX, 0);
-    ctx.lineTo(0.60 * scaleX, 0);
-    ctx.stroke();
-
-    ctx.fillStyle = "#334155";
-    ctx.beginPath();
-    ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // 7. Draggable Wind Source Handle
+    // 7. Draggable Wind Source Handle on 3D Compass Ring
     const windSrcX = cx + Math.sin(awaRad) * compassR;
-    const windSrcY = cy - Math.cos(awaRad) * compassR;
+    const windSrcY = cy - Math.cos(awaRad) * compassR * tiltY;
     drawArrow(
       ctx,
       windSrcX, windSrcY,
-      cx + Math.sin(awaRad) * (compassR - 56),
-      cy - Math.cos(awaRad) * (compassR - 56),
-      "#e2e8f0", 2.5, 9, `${state.speed.toFixed(1)} m/s`
+      cx + Math.sin(awaRad) * (compassR - 54),
+      cy - Math.cos(awaRad) * (compassR - 54) * tiltY,
+      "#e2e8f0", 2.4, 9, `${state.speed.toFixed(1)} m/s`
     );
 
     ctx.save();
@@ -585,38 +688,61 @@
     ctx.fillText("W", windSrcX, windSrcY + 0.5);
     ctx.restore();
 
-    // 8. Force Vectors from Sail Center
-    const vecScale = 95 / Math.max(1.2, Math.hypot(res.cl, res.cd));
+    // 8. 3D Force Vectors from Sail Aerodynamic Center (mid-span)
+    const vecOrigin = proj(0, mastLocalY, zBot + sailHeightPx * 0.45);
+    const vecScale = 90 / Math.max(1.2, Math.hypot(res.cl, res.cd));
     const dragPx = res.cd * vecScale * 4.5;
-    const dragTipX = sailX + flowUx * Math.min(55, Math.max(12, dragPx));
-    const dragTipY = sailY + flowUy * Math.min(55, Math.max(12, dragPx));
-    drawArrow(ctx, sailX, sailY, dragTipX, dragTipY, "#f87171", 2.2, 8, "D");
+    const dragLen = Math.min(55, Math.max(12, dragPx));
+    drawArrow(
+      ctx,
+      vecOrigin.x, vecOrigin.y,
+      vecOrigin.x + flowUx * dragLen,
+      vecOrigin.y + flowUy * tiltY * dragLen,
+      "#f87171", 2.2, 8, "D"
+    );
 
     const liftUx = res.tack === 1 ? -flowUy : flowUy;
     const liftUy = res.tack === 1 ? flowUx : -flowUx;
     const liftLen = Math.min(110, res.cl * vecScale);
-    drawArrow(ctx, sailX, sailY, sailX + liftUx * liftLen, sailY + liftUy * liftLen, "#38bdf8", 2.6, 9, "L");
+    drawArrow(
+      ctx,
+      vecOrigin.x, vecOrigin.y,
+      vecOrigin.x + liftUx * liftLen,
+      vecOrigin.y + liftUy * tiltY * liftLen,
+      "#38bdf8", 2.6, 9, "L"
+    );
 
     const thrustLen = Math.max(-90, Math.min(115, res.ct * vecScale));
     if (Math.abs(thrustLen) > 4) {
-      drawArrow(ctx, sailX, sailY, sailX, sailY - thrustLen, "#4ade80", 3.0, 10, "T");
+      drawArrow(
+        ctx,
+        vecOrigin.x, vecOrigin.y,
+        vecOrigin.x, vecOrigin.y - thrustLen * tiltY,
+        "#4ade80", 3.0, 10, "T"
+      );
     }
 
     const sideLen = Math.max(-105, Math.min(105, res.cs * vecScale));
     if (Math.abs(sideLen) > 4) {
-      drawArrow(ctx, sailX, sailY, sailX + sideLen, sailY, "#cbd5e1", 2.0, 8, "S");
+      drawArrow(
+        ctx,
+        vecOrigin.x, vecOrigin.y,
+        vecOrigin.x + sideLen, vecOrigin.y,
+        "#cbd5e1", 2.0, 8, "S"
+      );
     }
 
     if (res.thrustN > 0) {
+      const bowTip = proj(0, -hullLen * 0.58, freeboard);
       drawArrow(
         ctx,
-        cx, cy - hullLen * 0.60,
-        cx, cy - hullLen * 0.60 - Math.min(40, 12 + res.ct * 22),
+        bowTip.x, bowTip.y,
+        bowTip.x, bowTip.y - Math.min(36, 10 + res.ct * 20) * tiltY,
         "#4ade80", 2.8, 9
       );
     }
 
-    canvas._compass = { cx, cy, compassR };
+    canvas._compass = { cx, cy, compassR, tiltY };
   }
 
   // ---------- UI Update ----------
@@ -750,7 +876,7 @@
       const comp = arena._compass;
       if (!comp) return;
       const x = e.clientX - rect.left - comp.cx;
-      const y = e.clientY - rect.top - comp.cy;
+      const y = (e.clientY - rect.top - comp.cy) / (comp.tiltY || 1);
       let deg = Math.round((Math.atan2(y, x) * 180) / Math.PI + 90);
       deg = ((deg % 360) + 360) % 360;
       state.awa = deg;
