@@ -263,8 +263,10 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
 
   function rebuildWingSailGeometry() {
     if (!scene3D.sailPivot || !state.coords.length) return;
-    const chordVis = 2.0 + Math.min(3.8, state.chord * 0.38);
-    const spanVis = 3.4 + Math.min(8.6, state.span * 0.62);
+    // Exact 1:1 Wortmann FX 76-100 geometry proportions matching user's Chord (c) and Span (b)
+    const scaleFactor = 0.85;
+    const chordVis = Math.max(0.35, state.chord * scaleFactor);
+    const spanVis = Math.max(0.5, state.span * scaleFactor);
     const key = `${chordVis.toFixed(2)}_${spanVis.toFixed(2)}`;
     if (scene3D.sailGeomKey === key && scene3D.sailMesh) return;
     scene3D.sailGeomKey = key;
@@ -276,9 +278,9 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
 
     const shape = new THREE.Shape();
     state.coords.forEach(([xc, yc], idx) => {
-      // Airfoil in XZ plane: X = chordwise (LE at -0.35*c, TE at +0.65*c), Y_shape = thickness
+      // Exact undistorted FX 76-100 airfoil coordinates (1:1 thickness-to-chord ratio)
       const px = (xc - 0.35) * chordVis;
-      const py = yc * chordVis * 1.35;
+      const py = yc * chordVis;
       if (idx === 0) shape.moveTo(px, py);
       else shape.lineTo(px, py);
     });
@@ -286,11 +288,8 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
 
     const geo = new THREE.ExtrudeGeometry(shape, {
       depth: spanVis,
-      bevelEnabled: true,
-      bevelThickness: 0.04,
-      bevelSize: 0.03,
-      bevelSegments: 2,
-      curveSegments: 16
+      bevelEnabled: false,
+      curveSegments: 24
     });
     // Rotate so extrusion depth (Z) points straight UP (+Y), LE (-X) points to Bow (-Z), TE (+X) points to Stern (+Z)
     geo.rotateX(-Math.PI / 2);
