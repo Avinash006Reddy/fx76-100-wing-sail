@@ -515,19 +515,19 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
       }
     }
 
-    if (scene3D.viewMode === "bridge" && scene3D.ship) {
-      const sy = scene3D.ship.heave;
-      const sp = scene3D.ship.pitch;
-      const sr = scene3D.ship.roll;
-      camera.position.set(0, 4.45 + sy, 4.65);
-      camera.lookAt(sr * 6, 3.4 + sy + sp * 12, -14);
-    } else {
-      camera.position.set(
-        target.x + orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta),
-        target.y + orbit.radius * Math.cos(orbit.phi),
-        target.z + orbit.radius * Math.sin(orbit.phi) * Math.cos(orbit.theta)
-      );
-      camera.lookAt(target);
+    camera.position.set(
+      target.x + orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta),
+      target.y + orbit.radius * Math.cos(orbit.phi),
+      target.z + orbit.radius * Math.sin(orbit.phi) * Math.cos(orbit.theta)
+    );
+    camera.lookAt(target);
+
+    // Sync 3D CAD ViewCube orientation with camera orbit
+    const cubeEl = document.getElementById("cadViewCube");
+    if (cubeEl) {
+      const rx = ((orbit.phi - Math.PI / 2) * 180) / Math.PI;
+      const ry = (orbit.theta * 180) / Math.PI - 180;
+      cubeEl.style.transform = `rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg)`;
     }
 
     // Update Gerstner Ocean Uniforms (wind speed & direction align the swells)
@@ -856,16 +856,16 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
 
     const setCadView = mode => {
       scene3D.viewMode = mode;
-      document.querySelectorAll("[data-view]").forEach(b => {
+      document.querySelectorAll(".view-btn[data-view]").forEach(b => {
         b.classList.toggle("active", b.dataset.view === mode);
       });
       const presets = {
-        iso: { theta: 0.56, phi: 1.18, radius: 29.0, target: new THREE.Vector3(0, 3.6, 0) },
-        top: { theta: 0.0, phi: 0.06, radius: 30.0, target: new THREE.Vector3(0, 1.5, 0) },
-        side: { theta: Math.PI / 2, phi: 1.38, radius: 27.0, target: new THREE.Vector3(0, 3.6, 0) },
+        iso:   { theta: 0.56, phi: 1.18, radius: 29.0, target: new THREE.Vector3(0, 3.6, 0) },
+        top:   { theta: 0.0, phi: 0.06, radius: 30.0, target: new THREE.Vector3(0, 1.5, 0) },
+        side:  { theta: Math.PI / 2, phi: 1.38, radius: 27.0, target: new THREE.Vector3(0, 3.6, 0) },
+        left:  { theta: -Math.PI / 2, phi: 1.38, radius: 27.0, target: new THREE.Vector3(0, 3.6, 0) },
         front: { theta: Math.PI, phi: 1.32, radius: 27.0, target: new THREE.Vector3(0, 3.6, 0) },
-        chase: { theta: 0.0, phi: 1.24, radius: 24.0, target: new THREE.Vector3(0, 3.6, 0) },
-        bridge: { theta: 0.0, phi: 1.45, radius: 8.0, target: new THREE.Vector3(0, 3.5, -10) }
+        back:  { theta: 0.0, phi: 1.32, radius: 27.0, target: new THREE.Vector3(0, 3.6, 0) }
       };
       if (presets[mode]) {
         scene3D.viewLerp = presets[mode];
@@ -879,7 +879,7 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
     window.addEventListener("keydown", e => {
       if (document.activeElement && document.activeElement.tagName === "INPUT") return;
       if (e.key === "c" || e.key === "C") {
-        const order = ["iso", "top", "side", "front", "chase", "bridge"];
+        const order = ["iso", "top", "side", "front"];
         const next = order[(order.indexOf(scene3D.viewMode || "iso") + 1) % order.length];
         setCadView(next);
       } else if (e.key === "w" || e.key === "W") {
