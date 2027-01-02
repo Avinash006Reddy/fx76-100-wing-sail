@@ -344,10 +344,6 @@ export class Ship {
     this.radarBar.position.set(0, 5.55, 5.65);
     this.group.add(this.radarBar);
 
-    const radome = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), whiteMat);
-    radome.position.set(0.9, 4.42, 5.65);
-    this.group.add(radome);
-
     const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.38, 1.25, 14), hullDarkMat);
     funnel.position.set(0, 3.55, 6.95);
     funnel.castShadow = true;
@@ -357,21 +353,7 @@ export class Ship {
     funnelBand.position.set(0, 3.92, 6.95);
     this.group.add(funnelBand);
 
-    // 5. COLREGs Navigation Lights (Port Red, Starboard Green, Masthead/Stern White)
-    const addNavLight = (x, y, z, colorHex) => {
-      const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.09, 10, 10),
-        new THREE.MeshBasicMaterial({ color: colorHex })
-      );
-      bulb.position.set(x, y, z);
-      this.group.add(bulb);
-    };
-    addNavLight(-1.82, 4.02, 5.52, 0xef4444); // Port Red
-    addNavLight(1.82, 4.02, 5.52, 0x22c55e);  // Starboard Green
-    addNavLight(0, 5.62, 5.65, 0xffffff);     // Masthead White
-    addNavLight(0, 2.08, 8.05, 0xffffff);     // Stern White
-
-    // 6. Wing Sail Pedestal & Pivot
+    // 5. Wing Sail Pedestal & Pivot
     const pedPos = new THREE.Vector3(0, 1.58, -1.7);
     const pedestal = new THREE.Mesh(
       new THREE.CylinderGeometry(0.34, 0.42, 0.44, 20),
@@ -432,28 +414,7 @@ export class Ship {
     );
     this.group.add(this.propWash);
 
-    // 3. Funnel Exhaust Smoke Particles
-    const smokeCount = 28;
-    const smokePos = new Float32Array(smokeCount * 3);
-    this.smokeVel = [];
-    for (let i = 0; i < smokeCount; i++) {
-      smokePos[i * 3] = 0;
-      smokePos[i * 3 + 1] = 4.2 + Math.random() * 2.2;
-      smokePos[i * 3 + 2] = 6.95;
-      this.smokeVel.push({
-        vy: 0.9 + Math.random() * 0.7,
-        life: Math.random()
-      });
-    }
-    const smokeGeo = new THREE.BufferGeometry();
-    smokeGeo.setAttribute("position", new THREE.BufferAttribute(smokePos, 3));
-    this.exhaustSmoke = new THREE.Points(
-      smokeGeo,
-      new THREE.PointsMaterial({ color: 0xcbd5e1, size: 0.38, transparent: true, opacity: 0.22, depthWrite: false })
-    );
-    this.group.add(this.exhaustSmoke);
-
-    // 4. Vertex-Animated Mast Flag
+    // 3. Vertex-Animated Mast Flag
     const flagGeo = new THREE.PlaneGeometry(0.85, 0.45, 10, 4);
     flagGeo.translate(0.425, 0, 0);
     this.flagBasePos = flagGeo.attributes.position.array.slice();
@@ -547,24 +508,6 @@ export class Ship {
       }
     }
     this.propWash.geometry.attributes.position.needsUpdate = true;
-
-    // Funnel exhaust smoke particles
-    const smokeArr = this.exhaustSmoke.geometry.attributes.position.array;
-    for (let i = 0; i < this.smokeVel.length; i++) {
-      const p = this.smokeVel[i];
-      p.life += safeDt * 0.55;
-      if (p.life >= 1) {
-        p.life = 0;
-        smokeArr[i * 3] = (Math.random() - 0.5) * 0.15;
-        smokeArr[i * 3 + 1] = 4.22;
-        smokeArr[i * 3 + 2] = 6.95;
-      } else {
-        smokeArr[i * 3] += windFlowX * 1.4 * safeDt;
-        smokeArr[i * 3 + 1] += p.vy * safeDt;
-        smokeArr[i * 3 + 2] += (windFlowZ * 1.4 + shipSpeed * 0.25) * safeDt;
-      }
-    }
-    this.exhaustSmoke.geometry.attributes.position.needsUpdate = true;
 
     // Vertex-animated mast flag aligned with apparent wind
     this.flagMesh.rotation.y = Math.atan2(windFlowZ, windFlowX);
