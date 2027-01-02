@@ -312,22 +312,40 @@ body {
   cursor: grabbing;
 }
 
-/* CAD-Style 3D ViewCube + View Switcher */
+/* CAD-Style 3D ViewCube in Top-Right Corner */
 .cad-viewcube-dock {
   position: absolute;
-  top: 12px;
+  top: 10px;
   right: 12px;
   z-index: 3;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.cube-home-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.92);
+  padding: 2px;
+  cursor: pointer;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+  transition: color 0.14s ease, transform 0.14s ease;
+}
+
+.cube-home-btn:hover {
+  color: #60a5fa;
+  transform: scale(1.1);
 }
 
 .cad-cube-scene {
-  width: 60px;
-  height: 60px;
-  perspective: 320px;
+  width: 54px;
+  height: 54px;
+  margin-top: 8px;
+  margin-right: 4px;
+  perspective: 300px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
 }
 
 .cad-cube {
@@ -341,13 +359,13 @@ body {
 .cube-face {
   position: absolute;
   inset: 0;
-  width: 60px;
-  height: 60px;
-  border: 1px solid rgba(148, 163, 184, 0.75);
-  background: rgba(241, 245, 249, 0.88);
-  color: #1e293b;
+  width: 54px;
+  height: 54px;
+  border: 1px solid #94a3b8;
+  background: #e5e7eb;
+  color: #374151;
   font-family: "Inter", sans-serif;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.04em;
   display: flex;
@@ -360,28 +378,17 @@ body {
 }
 
 .cube-face:hover {
-  background: #2563eb;
+  background: #60a5fa;
   color: #ffffff;
+  border-color: #2563eb;
 }
 
-.face-front  { transform: rotateY(0deg) translateZ(30px); }
-.face-back   { transform: rotateY(180deg) translateZ(30px); }
-.face-right  { transform: rotateY(90deg) translateZ(30px); }
-.face-left   { transform: rotateY(-90deg) translateZ(30px); }
-.face-top    { transform: rotateX(90deg) translateZ(30px); }
-.face-bottom { transform: rotateX(-90deg) translateZ(30px); }
-
-.view-cube-bar {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
-}
+.face-front  { transform: rotateY(0deg) translateZ(27px); }
+.face-back   { transform: rotateY(180deg) translateZ(27px); }
+.face-right  { transform: rotateY(90deg) translateZ(27px); }
+.face-left   { transform: rotateY(-90deg) translateZ(27px); }
+.face-top    { transform: rotateX(90deg) translateZ(27px); background: #f3f4f6; }
+.face-bottom { transform: rotateX(-90deg) translateZ(27px); background: #d1d5db; }
 
 .view-btn {
   appearance: none;
