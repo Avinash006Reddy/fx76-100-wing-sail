@@ -236,29 +236,31 @@ export const oceanFragmentShader = /* glsl */ `
     vec3 N = computeMicroRippleNormal(scrolledXZ, dist);
 
     float NdotV = max(dot(N, V), 0.0);
-    float fresnel = 0.02 + 0.98 * pow(1.0 - NdotV, 5.0);
+    float fresnel = 0.06 + 0.94 * pow(1.0 - NdotV, 4.5);
 
     vec3 reflDir = reflect(-V, N);
     reflDir.y = abs(reflDir.y);
     vec3 skyRefl = sampleSkyReflection(reflDir);
 
-    float sunHeight = clamp(uSunDir.y * 2.5 + 0.25, 0.12, 1.0);
+    float sunHeight = clamp(uSunDir.y * 2.2 + 0.35, 0.25, 1.0);
     vec3 deepCol = uDeepColor * sunHeight;
 
-    float crestMask = smoothstep(-0.15, 1.6, vWaveHeight);
-    float backLight = pow(max(dot(V, -uSunDir + N * 0.45), 0.0), 3.0);
-    float sssFactor = clamp(crestMask * (0.34 + backLight * 0.95), 0.0, 1.0);
-    vec3 waterBody = mix(deepCol, uShallowColor * sunHeight, sssFactor * 0.72);
+    // Combine wave-crest height + slope sunlit scattering so top-down view shows rich ocean relief
+    float crestMask = smoothstep(-0.45, 1.25, vWaveHeight);
+    float backLight = pow(max(dot(V, -uSunDir + N * 0.5), 0.0), 2.5);
+    float slopeLight = max(dot(N, uSunDir), 0.0);
+    float sssFactor = clamp(crestMask * (0.38 + backLight * 0.85) + slopeLight * 0.25, 0.0, 1.0);
+    vec3 waterBody = mix(deepCol, uShallowColor * sunHeight, sssFactor * 0.78);
 
     float wrapDiff = max(dot(N, uSunDir) * 0.5 + 0.5, 0.0);
-    waterBody += uShallowColor * wrapDiff * 0.08 * sunHeight;
+    waterBody += uShallowColor * wrapDiff * 0.22 * sunHeight;
 
-    vec3 color = mix(waterBody, skyRefl, clamp(fresnel, 0.0, 0.96));
+    vec3 color = mix(waterBody, skyRefl, clamp(fresnel, 0.0, 0.95));
 
-    float ggxTight = ggxSpecular(N, V, uSunDir, 0.055);
-    float ggxBroad = ggxSpecular(N, V, uSunDir, 0.22);
+    float ggxTight = ggxSpecular(N, V, uSunDir, 0.065);
+    float ggxBroad = ggxSpecular(N, V, uSunDir, 0.26);
     float sunVis = smoothstep(-0.04, 0.12, uSunDir.y);
-    color += uSunColor * (ggxTight * 0.55 + ggxBroad * 0.12) * sunVis;
+    color += uSunColor * (ggxTight * 0.65 + ggxBroad * 0.18) * sunVis;
 
     float foldFactor = clamp(1.0 - vJacobian, 0.0, 1.5);
     float heightFactor = smoothstep(0.35, 1.8, vWaveHeight);
