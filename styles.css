@@ -36,15 +36,16 @@ body {
 }
 
 .app-shell {
-  max-width: 1480px;
-  margin: 0 auto;
-  padding: 1.5rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 1rem 1.25rem;
 }
 
 .workspace {
   display: grid;
-  grid-template-columns: 380px minmax(0, 1fr);
-  gap: 1.5rem;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 1.25rem;
   align-items: start;
 }
 
@@ -275,15 +276,18 @@ body {
   display: inline-block;
 }
 
-.leg.lift i { background: #38bdf8; }
-.leg.drag i { background: #f87171; }
-.leg.thrust i { background: #4ade80; }
-.leg.side i { background: #cbd5e1; }
+.leg.lift i,
+.leg.drag i,
+.leg.thrust i,
+.leg.side i {
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+}
 
 .canvas-wrap {
   position: relative;
   width: 100%;
-  height: 350px;
+  height: clamp(460px, 60vh, 680px);
   background: #0b2d45;
   overflow: hidden;
 }
