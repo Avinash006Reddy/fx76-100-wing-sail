@@ -292,9 +292,9 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
       bevelSegments: 2,
       curveSegments: 16
     });
-    // Rotate so extrusion depth (Z) points straight UP (+Y), and chord lies along -Z..+Z
+    // Rotate so extrusion depth (Z) points straight UP (+Y), LE (-X) points to Bow (-Z), TE (+X) points to Stern (+Z)
     geo.rotateX(-Math.PI / 2);
-    geo.rotateY(Math.PI / 2);
+    geo.rotateY(-Math.PI / 2);
     geo.computeVertexNormals();
 
     const sailGroup = new THREE.Group();
