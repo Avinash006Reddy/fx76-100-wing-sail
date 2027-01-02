@@ -12,7 +12,6 @@
     span: 10.0,
     shipSpeed: 6.0,
     autoTack: true,
-    activeTab: "ld",
     draggingWind: false,
     cfd: [],
     gis: [],
@@ -620,180 +619,6 @@
     canvas._compass = { cx, cy, compassR };
   }
 
-  // ---------- Analytical Charts ----------
-  function drawLineChart(canvasId, seriesList, opts) {
-    const canvas = document.getElementById(canvasId);
-    if (!canvas || canvas.offsetParent === null) return;
-    const { ctx, w, h } = prepCanvas(canvas);
-    ctx.clearRect(0, 0, w, h);
-
-    const pad = { l: 48, r: 18, t: 22, b: 34 };
-    const pw = w - pad.l - pad.r;
-    const ph = h - pad.t - pad.b;
-
-    const { xMin, xMax, yMin, yMax, xLabel, cursorX, xTicks = 5, yTicks = 5 } = opts;
-    const mapX = x => pad.l + ((x - xMin) / (xMax - xMin)) * pw;
-    const mapY = y => pad.t + ph - ((y - yMin) / (yMax - yMin || 1)) * ph;
-
-    ctx.strokeStyle = "#dfd2be";
-    ctx.lineWidth = 1;
-    ctx.fillStyle = "#78604b";
-    ctx.font = "500 10.5px Inter, sans-serif";
-
-    for (let i = 0; i <= yTicks; i++) {
-      const yVal = yMin + (i / yTicks) * (yMax - yMin);
-      const py = mapY(yVal);
-      ctx.beginPath();
-      ctx.moveTo(pad.l, py);
-      ctx.lineTo(w - pad.r, py);
-      ctx.stroke();
-      ctx.textAlign = "right";
-      ctx.textBaseline = "middle";
-      ctx.fillText(Math.abs(yMax - yMin) < 0.2 ? yVal.toFixed(3) : yVal.toFixed(2).replace(/\.00$/, ""), pad.l - 7, py);
-    }
-
-    for (let i = 0; i <= xTicks; i++) {
-      const xVal = xMin + (i / xTicks) * (xMax - xMin);
-      const px = mapX(xVal);
-      ctx.beginPath();
-      ctx.moveTo(px, pad.t);
-      ctx.lineTo(px, h - pad.b);
-      ctx.stroke();
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.fillText(xVal.toFixed(0), px, h - pad.b + 6);
-    }
-
-    ctx.fillStyle = "#64748b";
-    ctx.textAlign = "center";
-    ctx.fillText(xLabel, pad.l + pw / 2, h - 13);
-
-    if (yMin < 0 && yMax > 0) {
-      ctx.strokeStyle = "#cbd5e1";
-      ctx.beginPath();
-      ctx.moveTo(pad.l, mapY(0));
-      ctx.lineTo(w - pad.r, mapY(0));
-      ctx.stroke();
-    }
-
-    for (const s of seriesList) {
-      ctx.save();
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = s.width || 2.2;
-      if (s.dashed) ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      s.points.forEach((pt, idx) => {
-        const px = mapX(pt.x);
-        const py = mapY(pt.y);
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    if (cursorX !== undefined) {
-      const cx = mapX(cursorX);
-      ctx.save();
-      ctx.strokeStyle = "#5c4938";
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(cx, pad.t);
-      ctx.lineTo(cx, h - pad.b);
-      ctx.stroke();
-      ctx.restore();
-
-      for (const s of seriesList) {
-        if (s.cursorY !== undefined) {
-          ctx.fillStyle = s.color;
-          ctx.beginPath();
-          ctx.arc(cx, mapY(s.cursorY), 4.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-
-    let lx = pad.l + 6;
-    let ly = pad.t + 2;
-    ctx.font = "600 10.5px Inter, sans-serif";
-    ctx.textBaseline = "top";
-    ctx.textAlign = "left";
-    for (const s of seriesList) {
-      const txt = `● ${s.label}`;
-      const tw = ctx.measureText(txt).width;
-      if (lx + tw > w - pad.r && lx > pad.l + 6) {
-        lx = pad.l + 6;
-        ly += 14;
-      }
-      ctx.fillStyle = s.color;
-      ctx.fillText(txt, lx, ly);
-      lx += tw + 12;
-    }
-  }
-
-  function renderActiveCharts(res) {
-    const aoas = Array.from({ length: 31 }, (_, i) => i * 0.5);
-    const ptsLD = [];
-    const ptsThrust = [];
-    const ptsPower = [];
-
-    for (const a of aoas) {
-      const r = computeAero(state.speed, a, state.awa, state.chord, state.span, state.shipSpeed, state.autoTack);
-      ptsLD.push({ x: a, y: r.ld });
-      ptsThrust.push({ x: a, y: r.thrustN });
-      ptsPower.push({ x: a, y: r.powerKW });
-    }
-
-    if (state.activeTab === "ld") {
-      const ldMax = Math.max(20, ...ptsLD.map(p => p.y)) * 1.08;
-      drawLineChart("chartLD", [
-        { label: "L/D Ratio", color: "#9a3412", points: ptsLD, cursorY: res.ld }
-      ], { xMin: 0, xMax: 15, yMin: 0, yMax: ldMax, xLabel: "Angle of Attack (deg)", cursorX: state.aoa, xTicks: 5, yTicks: 5 });
-    }
-
-    if (state.activeTab === "thrust") {
-      const minT = Math.min(0, ...ptsThrust.map(p => p.y));
-      const maxT = Math.max(100, ...ptsThrust.map(p => p.y)) * 1.1;
-      drawLineChart("chartThrust", [
-        { label: "Forward Thrust (N)", color: "#3f6212", points: ptsThrust, cursorY: res.thrustN }
-      ], { xMin: 0, xMax: 15, yMin: minT, yMax: maxT, xLabel: "Angle of Attack (deg)", cursorX: state.aoa, xTicks: 5, yTicks: 5 });
-
-      const ptsThrustAWA = [];
-      for (let deg = 0; deg <= 360; deg += 5) {
-        const r = computeAero(state.speed, state.aoa, deg, state.chord, state.span, state.shipSpeed, state.autoTack);
-        ptsThrustAWA.push({ x: deg, y: r.thrustN });
-      }
-      const minTA = Math.min(0, ...ptsThrustAWA.map(p => p.y));
-      const maxTA = Math.max(100, ...ptsThrustAWA.map(p => p.y)) * 1.1;
-      document.getElementById("titleThrustAWA").innerHTML =
-        `Forward Thrust (N) vs AWA (0&deg;&ndash;360&deg;) at AoA = ${state.aoa.toFixed(1)}&deg;`;
-      drawLineChart("chartThrustAWA", [
-        { label: `Thrust @ AoA ${state.aoa.toFixed(1)}°`, color: "#9a3412", points: ptsThrustAWA, cursorY: res.thrustN }
-      ], { xMin: 0, xMax: 360, yMin: minTA, yMax: maxTA, xLabel: "Apparent Wind Angle (deg)", cursorX: res.normAwa, xTicks: 6, yTicks: 5 });
-    }
-
-    if (state.activeTab === "power") {
-      const minP = Math.min(0, ...ptsPower.map(p => p.y));
-      const maxP = Math.max(1, ...ptsPower.map(p => p.y)) * 1.1;
-      drawLineChart("chartPower", [
-        { label: "Aerodynamic Power (kW)", color: "#b45309", points: ptsPower, cursorY: res.powerKW }
-      ], { xMin: 0, xMax: 15, yMin: minP, yMax: maxP, xLabel: "Angle of Attack (deg)", cursorX: state.aoa, xTicks: 5, yTicks: 5 });
-
-      const ptsPowerAWA = [];
-      for (let deg = 0; deg <= 360; deg += 5) {
-        const r = computeAero(state.speed, state.aoa, deg, state.chord, state.span, state.shipSpeed, state.autoTack);
-        ptsPowerAWA.push({ x: deg, y: r.powerKW });
-      }
-      const minPA = Math.min(0, ...ptsPowerAWA.map(p => p.y));
-      const maxPA = Math.max(1, ...ptsPowerAWA.map(p => p.y)) * 1.1;
-      document.getElementById("titlePowerAWA").innerHTML =
-        `Aerodynamic Power (kW) vs AWA (0&deg;&ndash;360&deg;) at AoA = ${state.aoa.toFixed(1)}&deg;`;
-      drawLineChart("chartPowerAWA", [
-        { label: `Power @ AoA ${state.aoa.toFixed(1)}°`, color: "#9a3412", points: ptsPowerAWA, cursorY: res.powerKW }
-      ], { xMin: 0, xMax: 360, yMin: minPA, yMax: maxPA, xLabel: "Apparent Wind Angle (deg)", cursorX: res.normAwa, xTicks: 6, yTicks: 5 });
-    }
-  }
-
   // ---------- UI Update ----------
   function updateAll() {
     const res = computeAero(
@@ -853,8 +678,6 @@
     document.querySelectorAll("[data-awa]").forEach(btn => {
       btn.classList.toggle("active", Number(btn.dataset.awa) === res.normAwa);
     });
-
-    renderActiveCharts(res);
   }
 
   // ---------- Event Wiring ----------
@@ -919,15 +742,6 @@
       document.getElementById("inputShipSpeed").value = "6.0";
       document.getElementById("toggleAutoTack").checked = true;
       updateAll();
-    });
-
-    document.querySelectorAll(".tab-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.activeTab = btn.dataset.tab;
-        document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
-        document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p.id === `pane-${state.activeTab}`));
-        updateAll();
-      });
     });
 
     const arena = document.getElementById("arenaCanvas");
