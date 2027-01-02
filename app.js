@@ -202,6 +202,242 @@
     ctx.restore();
   }
 
+  // ---------- Real 3D WebGL Ocean Shader ----------
+  const oceanGL = {
+    gl: null,
+    prog: null,
+    uRes: null,
+    uTime: null,
+    uShipSpeed: null,
+    uWindSpeed: null,
+    ready: false
+  };
+
+  function initOceanGL() {
+    const canvas = document.getElementById("oceanCanvas");
+    if (!canvas) return;
+    const gl = canvas.getContext("webgl", { alpha: false, antialias: false, preserveDrawingBuffer: false });
+    if (!gl) return;
+
+    const vsSrc = `
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = aPos * 0.5 + 0.5;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
+
+    const fsSrc = `
+      precision highp float;
+      varying vec2 vUv;
+      uniform vec2 uRes;
+      uniform float uTime;
+      uniform float uShipSpeed;
+      uniform float uWindSpeed;
+
+      const mat2 OCT_ROT = mat2(1.6, 1.2, -1.2, 1.6);
+
+      float hash(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash(i);
+        float b = hash(i + vec2(1.0, 0.0));
+        float c = hash(i + vec2(0.0, 1.0));
+        float d = hash(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
+      float seaOctave(vec2 uv, float choppy) {
+        uv += noise(uv);
+        vec2 wv = 1.0 - abs(sin(uv));
+        vec2 swv = abs(cos(uv));
+        wv = mix(wv, swv, wv);
+        return pow(1.0 - pow(wv.x * wv.y, 0.65), choppy);
+      }
+
+      float seaHeight(vec2 p, float time, float windScale) {
+        float freq = 0.22;
+        float amp = 0.42 * windScale;
+        float choppy = 3.2;
+        vec2 uv = p;
+        uv.x *= 0.82;
+        float h = 0.0;
+        for (int i = 0; i < 5; i++) {
+          float d = seaOctave((uv + time) * freq, choppy);
+          d += seaOctave((uv - time * 0.85) * freq, choppy);
+          h += d * amp;
+          uv *= OCT_ROT;
+          freq *= 1.88;
+          amp *= 0.26;
+          choppy = mix(choppy, 1.0, 0.2);
+        }
+        return h;
+      }
+
+      vec3 seaNormal(vec2 p, float dist, float time, float windScale) {
+        float eps = max(0.015, 0.0022 * dist * dist);
+        float hC = seaHeight(p, time, windScale);
+        float hX = seaHeight(p + vec2(eps, 0.0), time, windScale);
+        float hZ = seaHeight(p + vec2(0.0, eps), time, windScale);
+        return normalize(vec3(hC - hX, eps * 1.45, hC - hZ));
+      }
+
+      vec3 getSky(vec3 dir, vec3 sunDir) {
+        float y = max(dir.y, 0.0);
+        vec3 zenith = vec3(0.18, 0.44, 0.72);
+        vec3 midSky = vec3(0.46, 0.70, 0.89);
+        vec3 horizon = vec3(0.84, 0.92, 0.97);
+        vec3 sky = mix(horizon, midSky, pow(y, 0.42));
+        sky = mix(sky, zenith, pow(y, 1.15));
+
+        float sunAmt = max(dot(dir, sunDir), 0.0);
+        sky += vec3(1.0, 0.93, 0.80) * pow(sunAmt, 10.0) * 0.28;
+        sky += vec3(1.0, 0.97, 0.90) * pow(sunAmt, 220.0) * 1.4;
+        return sky;
+      }
+
+      void main() {
+        // Match canvas 2D horizonY = 0.18 from top -> uv.y = 0.82 from bottom
+        float horizonV = 0.82;
+        vec2 uv = vUv;
+        float aspect = uRes.x / max(uRes.y, 1.0);
+        vec3 sunDir = normalize(vec3(0.42, 0.23, 1.0));
+
+        // Ray direction aligned so uv.y == horizonV gives dir.y == 0
+        float pitchOffset = (uv.y - horizonV);
+        vec3 ray = normalize(vec3((uv.x - 0.5) * aspect * 1.15, pitchOffset * 1.08, 1.0));
+
+        if (uv.y >= horizonV) {
+          vec3 skyCol = getSky(ray, sunDir);
+          gl_FragColor = vec4(skyCol, 1.0);
+          return;
+        }
+
+        // Intersect ray with sea plane y = -camH (camera above ocean)
+        float camH = 5.2;
+        float tHit = -camH / min(ray.y, -0.0025);
+        tHit = min(tHit, 180.0);
+
+        // Scroll ocean backward relative to ship speed
+        float scrollZ = uTime * (0.65 + uShipSpeed * 0.18);
+        vec2 seaPos = vec2(ray.x * tHit, ray.z * tHit + scrollZ);
+
+        float windScale = clamp(0.75 + uWindSpeed * 0.045, 0.75, 1.45);
+        float waveT = uTime * 0.78;
+        float h = seaHeight(seaPos * 0.45, waveT, windScale);
+        vec3 N = seaNormal(seaPos * 0.45, tHit, waveT, windScale);
+        vec3 V = -ray;
+
+        // Fresnel reflectance
+        float fresnel = clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0);
+        fresnel = 0.03 + 0.97 * pow(fresnel, 4.5);
+
+        vec3 reflDir = reflect(-V, N);
+        reflDir.y = abs(reflDir.y);
+        vec3 reflected = getSky(reflDir, sunDir);
+
+        // Deep water + subsurface scattering
+        vec3 deepWater = vec3(0.015, 0.105, 0.175);
+        vec3 shallowScatter = vec3(0.03, 0.28, 0.36);
+        float sss = clamp(h * 0.85 * max(dot(V, -sunDir) * 0.5 + 0.5, 0.0), 0.0, 1.0);
+        vec3 refracted = mix(deepWater, shallowScatter, sss * 0.55);
+
+        // Diffuse sun bounce
+        float diff = pow(dot(N, sunDir) * 0.4 + 0.6, 3.0);
+        refracted += vec3(0.02, 0.12, 0.16) * diff * 0.45;
+
+        vec3 waterCol = mix(refracted, reflected, fresnel);
+
+        // Sun specular glitter path
+        vec3 H = normalize(sunDir + V);
+        float specTight = pow(max(dot(N, H), 0.0), 220.0);
+        float specBroad = pow(max(dot(N, H), 0.0), 28.0);
+        waterCol += vec3(1.0, 0.97, 0.88) * specTight * 1.45;
+        waterCol += vec3(0.85, 0.93, 1.0) * specBroad * 0.16;
+
+        // Subtle whitecap foam on steep wave crests
+        float foam = smoothstep(0.66, 0.94, h) * (1.0 - smoothstep(20.0, 95.0, tHit));
+        waterCol = mix(waterCol, vec3(0.86, 0.93, 0.97), foam * 0.35);
+
+        // Atmospheric horizon mist
+        float fog = 1.0 - exp(-0.00042 * tHit * tHit);
+        vec3 horizonFog = getSky(normalize(vec3(ray.x, 0.005, ray.z)), sunDir);
+        waterCol = mix(waterCol, horizonFog, clamp(fog, 0.0, 1.0));
+
+        // Tone curve
+        waterCol = pow(clamp(waterCol, 0.0, 1.0), vec3(0.92));
+        gl_FragColor = vec4(waterCol, 1.0);
+      }
+    `;
+
+    function compile(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    }
+
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return;
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+    const aPos = gl.getAttribLocation(prog, "aPos");
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    oceanGL.gl = gl;
+    oceanGL.prog = prog;
+    oceanGL.uRes = gl.getUniformLocation(prog, "uRes");
+    oceanGL.uTime = gl.getUniformLocation(prog, "uTime");
+    oceanGL.uShipSpeed = gl.getUniformLocation(prog, "uShipSpeed");
+    oceanGL.uWindSpeed = gl.getUniformLocation(prog, "uWindSpeed");
+    oceanGL.ready = true;
+  }
+
+  function renderOceanGL(timeSec) {
+    if (!oceanGL.ready) return false;
+    const canvas = document.getElementById("oceanCanvas");
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = Math.max(10, Math.round(rect.width * dpr));
+    const h = Math.max(10, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const { gl, prog } = oceanGL;
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(prog);
+    gl.uniform2f(oceanGL.uRes, w, h);
+    gl.uniform1f(oceanGL.uTime, timeSec);
+    gl.uniform1f(oceanGL.uShipSpeed, state.shipSpeed);
+    gl.uniform1f(oceanGL.uWindSpeed, state.speed);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return true;
+  }
+
   // ---------- Pictorial Top-Down Vessel & Wingsail Simulation ----------
   function initArenaParticles() {
     state.particles = Array.from({ length: 78 }, () => ({
@@ -224,99 +460,32 @@
     const compassR = Math.min(w * 0.42, (h * 0.70) / tiltY);
     const horizonY = h * 0.18;
 
+    // Render Real 3D WebGL Ocean on #oceanCanvas
+    state.oceanTime = (state.oceanTime || 0) + 0.016;
+    const hasWebGLOcean = renderOceanGL(state.oceanTime);
+
     // Helper to project (wx, wy, wz) in 3D ship-local space onto 2D screen
     const proj = (wx, wy, wz = 0) => ({
       x: cx + wx,
       y: cy + wy * tiltY - wz
     });
 
-    // 1. Real 3D Ocean Sky + Horizon + Perspective Sea Surface
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
-    skyGrad.addColorStop(0, "#7ab0d4");
-    skyGrad.addColorStop(0.65, "#b7d8ee");
-    skyGrad.addColorStop(1, "#dfeef8");
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, w, horizonY);
+    // Fallback 2D ocean only if WebGL is unavailable
+    if (!hasWebGLOcean) {
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+      skyGrad.addColorStop(0, "#7ab0d4");
+      skyGrad.addColorStop(0.65, "#b7d8ee");
+      skyGrad.addColorStop(1, "#dfeef8");
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, horizonY);
 
-    // Distant sunlit haze glow near horizon
-    const sunGlow = ctx.createRadialGradient(w * 0.72, horizonY, 8, w * 0.72, horizonY, w * 0.45);
-    sunGlow.addColorStop(0, "rgba(255, 250, 235, 0.55)");
-    sunGlow.addColorStop(1, "rgba(255, 250, 235, 0)");
-    ctx.fillStyle = sunGlow;
-    ctx.fillRect(0, 0, w, horizonY);
-
-    // Deep 3D Ocean body from horizon to foreground
-    const seaGrad = ctx.createLinearGradient(0, horizonY, 0, h);
-    seaGrad.addColorStop(0, "#246388");
-    seaGrad.addColorStop(0.25, "#174b6d");
-    seaGrad.addColorStop(0.65, "#0e3550");
-    seaGrad.addColorStop(1, "#071e30");
-    ctx.fillStyle = seaGrad;
-    ctx.fillRect(0, horizonY, w, h - horizonY);
-
-    // Crisp distant horizon line
-    ctx.strokeStyle = "rgba(224, 242, 254, 0.65)";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY);
-    ctx.lineTo(w, horizonY);
-    ctx.stroke();
-
-    // 3D Perspective Volumetric Ocean Swells (near-to-far depth scaling)
-    state.waveTime = (state.waveTime || 0) + 0.024 * (0.6 + state.shipSpeed / 10);
-    const t = state.waveTime;
-    const numRows = 16;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, horizonY, w, h - horizonY);
-    ctx.clip();
-
-    for (let i = 0; i < numRows; i++) {
-      // Depth parameter d in [0..1] from horizon to bottom, animated forward
-      const dRaw = ((i / numRows) + (t * 0.055)) % 1;
-      const d = Math.pow(dRaw, 1.75); // perspective spacing
-      const baseY = horizonY + d * (h - horizonY + 35);
-      const amp = 1.5 + d * 8.5;
-      const freq = 0.038 - d * 0.02;
-      const bandH = 6 + d * 24;
-
-      ctx.beginPath();
-      for (let x = 0; x <= w; x += 14) {
-        const wy =
-          baseY +
-          Math.sin(x * freq + t * 1.1 + i * 1.3) * amp +
-          Math.cos(x * freq * 1.9 - t * 0.8 + i) * (amp * 0.4);
-        if (x === 0) ctx.moveTo(x, wy);
-        else ctx.lineTo(x, wy);
-      }
-      ctx.lineTo(w, baseY + bandH);
-      ctx.lineTo(0, baseY + bandH);
-      ctx.closePath();
-
-      const wg = ctx.createLinearGradient(0, baseY - amp, 0, baseY + bandH);
-      wg.addColorStop(0, `rgba(186, 230, 253, ${0.06 + d * 0.13})`);
-      wg.addColorStop(0.35, `rgba(56, 189, 248, ${0.02 + d * 0.04})`);
-      wg.addColorStop(0.8, `rgba(3, 15, 26, ${0.14 + d * 0.24})`);
-      wg.addColorStop(1, "rgba(3, 15, 26, 0)");
-      ctx.fillStyle = wg;
-      ctx.fill();
-
-      // Sunlit wave crest ridge
-      ctx.strokeStyle = `rgba(224, 242, 254, ${0.08 + d * 0.16})`;
-      ctx.lineWidth = 0.8 + d * 1.2;
-      ctx.beginPath();
-      for (let x = 0; x <= w; x += 14) {
-        const wy =
-          baseY +
-          Math.sin(x * freq + t * 1.1 + i * 1.3) * amp +
-          Math.cos(x * freq * 1.9 - t * 0.8 + i) * (amp * 0.4);
-        if (x === 0) ctx.moveTo(x, wy);
-        else ctx.lineTo(x, wy);
-      }
-      ctx.stroke();
+      const seaGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+      seaGrad.addColorStop(0, "#246388");
+      seaGrad.addColorStop(0.4, "#124262");
+      seaGrad.addColorStop(1, "#071e30");
+      ctx.fillStyle = seaGrad;
+      ctx.fillRect(0, horizonY, w, h - horizonY);
     }
-    ctx.restore();
 
     // 2. 3D Wind Lines across the ocean plane
     const awaRad = (res.normAwa * Math.PI) / 180;
@@ -909,6 +1078,7 @@
 
   async function init() {
     await loadDatasets();
+    initOceanGL();
     initArenaParticles();
     bindEvents();
     updateAll();
