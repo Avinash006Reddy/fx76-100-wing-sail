@@ -449,12 +449,12 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
     scene.add(windArrow);
     scene3D.windArrowObj = windArrow;
 
-    // 7. 3D Force Vector Arrows (Lift, Drag, Thrust, Side Force)
+    // 7. 3D Force Vector Arrows (Lift, Drag, Thrust, Side Force — crisp white)
     scene3D.arrows = {
-      L: makeArrow3D(0x38bdf8),
-      D: makeArrow3D(0xf87171),
-      T: makeArrow3D(0x4ade80),
-      S: makeArrow3D(0xcbd5e1)
+      L: makeArrow3D(0xffffff),
+      D: makeArrow3D(0xffffff),
+      T: makeArrow3D(0xffffff),
+      S: makeArrow3D(0xffffff)
     };
     Object.values(scene3D.arrows).forEach(a => scene.add(a));
 
@@ -518,8 +518,8 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
 
     if (scene3D.viewMode === "bridge" && scene3D.ship) {
       const sy = scene3D.ship.heave;
-      camera.position.set(0, 2.8 + sy, 5.2);
-      camera.lookAt(0, 3.2 + sy, -12);
+      camera.position.set(0, 4.45 + sy, 4.65);
+      camera.lookAt(0, 3.4 + sy, -14);
     } else {
       camera.position.set(
         target.x + orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta),
@@ -636,10 +636,10 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
       ctx.font = "700 11px Inter, sans-serif";
       ctx.fillText(txt, p.x, p.y);
     };
-    drawVecLabel(liftDir, liftLen, "L", "#38bdf8");
-    drawVecLabel(windFlow, dragLen, "D", "#f87171");
-    drawVecLabel(thrustDir, thrustLen, "T", "#4ade80");
-    drawVecLabel(sideDir, sideLen, "S", "#e2e8f0");
+    drawVecLabel(liftDir, liftLen, "L", "#ffffff");
+    drawVecLabel(windFlow, dragLen, "D", "#ffffff");
+    drawVecLabel(thrustDir, thrustLen, "T", "#ffffff");
+    drawVecLabel(sideDir, sideLen, "S", "#ffffff");
     ctx.restore();
 
     canvas._windHandleScreen = hScreen;
