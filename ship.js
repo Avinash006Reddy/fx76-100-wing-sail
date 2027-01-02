@@ -242,11 +242,7 @@ export class Ship {
       this.group.add(band);
     });
 
-    // 2. Bow Open Prow Arch & Stainless Railings (matching reference vessel)
-    const bowDeck = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 2.6), whiteMat);
-    bowDeck.position.set(0, 1.20, -7.2);
-    this.group.add(bowDeck);
-
+    // 2. Bow Open Prow Arch (cleanly fitted inside tapered yellow bow)
     [-0.9, 0.9].forEach(rx => {
       const archArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 2.8), yellowMat);
       archArm.position.set(rx * 0.55, 1.75, -7.3);
@@ -254,11 +250,6 @@ export class Ship {
       archArm.rotation.y = rx > 0 ? 0.32 : -0.32;
       archArm.castShadow = true;
       this.group.add(archArm);
-
-      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 6), railMat);
-      rail.rotation.x = PI / 2;
-      rail.position.set(rx * 0.72, 1.48, -7.1);
-      this.group.add(rail);
     });
 
     // 3. Flat Solar & Cargo Deck (strictly above hull top at y = 1.74, zero z-fighting)
