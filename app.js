@@ -795,8 +795,10 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
       }
     };
 
-    let dragMode = null; // "wind" | "orbit"
+    let dragMode = null; // "wind" | "orbit" | "pan"
     let lastPtr = { x: 0, y: 0 };
+
+    arena.addEventListener("contextmenu", e => e.preventDefault());
 
     arena.addEventListener("pointerdown", e => {
       const rect = arena.getBoundingClientRect();
@@ -804,7 +806,11 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
       const py = e.clientY - rect.top;
       const hs = arena._windHandleScreen;
       const nearHandle = hs && Math.hypot(px - hs.x, py - hs.y) < 30;
-      dragMode = (nearHandle || e.shiftKey) ? "wind" : "orbit";
+      if (e.button === 2 || e.button === 1 || e.ctrlKey || e.altKey) {
+        dragMode = "pan";
+      } else {
+        dragMode = (nearHandle || e.shiftKey) ? "wind" : "orbit";
+      }
       state.draggingWind = (dragMode === "wind");
       lastPtr = { x: e.clientX, y: e.clientY };
       arena.setPointerCapture(e.pointerId);
@@ -821,6 +827,17 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
         lastPtr = { x: e.clientX, y: e.clientY };
         scene3D.orbit.theta -= dx * 0.008;
         scene3D.orbit.phi = Math.max(0.28, Math.min(1.42, scene3D.orbit.phi - dy * 0.007));
+      } else if (dragMode === "pan" && scene3D.ready) {
+        const dx = e.clientX - lastPtr.x;
+        const dy = e.clientY - lastPtr.y;
+        lastPtr = { x: e.clientX, y: e.clientY };
+        const panSpeed = scene3D.orbit.radius * 0.0018;
+        const cam = scene3D.camera;
+        const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+        const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+        scene3D.target.addScaledVector(right, -dx * panSpeed);
+        scene3D.target.addScaledVector(up, dy * panSpeed);
+        scene3D.target.y = Math.max(0.5, Math.min(14, scene3D.target.y));
       }
     });
 
