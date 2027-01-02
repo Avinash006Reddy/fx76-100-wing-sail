@@ -518,8 +518,8 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
 
     if (scene3D.viewMode === "bridge" && scene3D.ship) {
       const sy = scene3D.ship.heave;
-      camera.position.set(0, 4.55 + sy, 3.85);
-      camera.lookAt(0, 3.5 + sy, -16);
+      camera.position.set(0, 2.8 + sy, 5.2);
+      camera.lookAt(0, 3.2 + sy, -12);
     } else {
       camera.position.set(
         target.x + orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta),
