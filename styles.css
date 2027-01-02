@@ -276,13 +276,10 @@ body {
   display: inline-block;
 }
 
-.leg.lift i,
-.leg.drag i,
-.leg.thrust i,
-.leg.side i {
-  background: #ffffff;
-  border: 1px solid #94a3b8;
-}
+.leg.lift i { background: #38bdf8; }
+.leg.drag i { background: #f87171; }
+.leg.thrust i { background: #4ade80; }
+.leg.side i { background: #fbbf24; }
 
 .canvas-wrap {
   position: relative;
