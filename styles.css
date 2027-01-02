@@ -561,79 +561,6 @@ body {
 .kpi-fill.amber { background: var(--brass); }
 .kpi-fill.emerald { background: var(--olive); }
 
-/* Analytics Card & Tabs */
-.tab-header {
-  flex-wrap: wrap;
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.tab-btn {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 0.82rem;
-  font-weight: 650;
-  padding: 6px 14px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.tab-btn:hover {
-  color: var(--text-main);
-  background: var(--bg-subtle);
-}
-
-.tab-btn.active {
-  background: var(--primary-soft);
-  border-color: var(--primary-border);
-  color: var(--primary);
-}
-
-.tab-body {
-  padding: 14px 16px 16px;
-}
-
-.tab-pane {
-  display: none;
-}
-
-.tab-pane.active {
-  display: block;
-}
-
-.chart-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.chart-box {
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 14px;
-}
-
-.chart-box h3 {
-  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--text-main);
-  margin-bottom: 10px;
-}
-
-.chart-box canvas {
-  width: 100%;
-  height: 290px;
-  display: block;
-}
-
 /* Responsive Breakpoints */
 @media (max-width: 1280px) {
   .kpi-grid {
@@ -647,9 +574,6 @@ body {
   }
   .control-deck {
     position: static;
-  }
-  .chart-pair {
-    grid-template-columns: 1fr;
   }
 }
 
