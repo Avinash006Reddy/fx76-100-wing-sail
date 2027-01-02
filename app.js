@@ -517,8 +517,10 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
 
     if (scene3D.viewMode === "bridge" && scene3D.ship) {
       const sy = scene3D.ship.heave;
+      const sp = scene3D.ship.pitch;
+      const sr = scene3D.ship.roll;
       camera.position.set(0, 4.45 + sy, 4.65);
-      camera.lookAt(0, 3.4 + sy, -14);
+      camera.lookAt(sr * 6, 3.4 + sy + sp * 12, -14);
     } else {
       camera.position.set(
         target.x + orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta),
@@ -535,13 +537,15 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
     scene3D.oceanMat.uniforms.uWindSpeed.value = state.speed;
     scene3D.oceanMat.uniforms.uWindDir.value = awaRad;
 
-    // 4-point Buoyancy, Spring-Damper Physics, Wake & Bow Spray
+    // 6-point Buoyancy, Spring-Damper Physics, Wake, Spray, Exhaust & Flag
     const windHeel = Math.max(-0.08, Math.min(0.08, res.cs * 0.045));
     if (scene3D.ship) {
       scene3D.ship.update(dt, t, scene3D.getWaveHeight, {
         shipSpeed: state.shipSpeed,
         windHeel,
-        rudder: state.rudder || 0
+        rudder: state.rudder || 0,
+        windDir: awaRad,
+        windSpeed: state.speed
       });
     }
 
@@ -861,6 +865,18 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
         const order = ["iso", "top", "side", "front", "chase", "bridge"];
         const next = order[(order.indexOf(scene3D.viewMode || "iso") + 1) % order.length];
         setCadView(next);
+      } else if (e.key === "w" || e.key === "W") {
+        state.shipSpeed = Math.min(15, Number((state.shipSpeed + 0.5).toFixed(1)));
+        document.getElementById("inputShipSpeed").value = state.shipSpeed;
+        updateAll();
+      } else if (e.key === "s" || e.key === "S") {
+        state.shipSpeed = Math.max(1, Number((state.shipSpeed - 0.5).toFixed(1)));
+        document.getElementById("inputShipSpeed").value = state.shipSpeed;
+        updateAll();
+      } else if (e.key === "a" || e.key === "A") {
+        state.rudder = Math.max(-0.45, (state.rudder || 0) - 0.08);
+      } else if (e.key === "d" || e.key === "D") {
+        state.rudder = Math.min(0.45, (state.rudder || 0) + 0.08);
       }
     });
 
