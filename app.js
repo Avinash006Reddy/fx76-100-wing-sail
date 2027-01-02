@@ -1,3 +1,7 @@
+import * as THREE from "three";
+import { Sky } from "three/addons/objects/Sky.js";
+import { oceanVertexShader, oceanFragmentShader } from "./oceanShaders.js";
+
 (() => {
   "use strict";
 
@@ -319,33 +323,39 @@
 
   function initOceanGL() {
     const canvas = document.getElementById("oceanCanvas");
-    if (!canvas || typeof THREE === "undefined") return;
+    if (!canvas) return;
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 0.72;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.5, 1000);
+    const camera = new THREE.PerspectiveCamera(44, 16 / 10, 0.5, 4000);
     scene3D.target = new THREE.Vector3(0, 3.6, 0);
 
-    const sunDir = new THREE.Vector3(0.45, 0.26, -1.0).normalize();
+    // Sun position (crisp maritime daylight: elevation 18 deg, azimuth 165 deg)
+    const sunElev = 18;
+    const sunAzim = 165;
+    const phi = THREE.MathUtils.degToRad(90 - sunElev);
+    const theta = THREE.MathUtils.degToRad(sunAzim);
+    const sunDir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta).normalize();
     scene3D.sunDir = sunDir;
 
     // 1. Lighting
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0f3b57, 0.9);
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0f3b57, 0.95);
     scene.add(hemi);
 
-    const sunLight = new THREE.DirectionalLight(0xfffbeb, 2.1);
-    sunLight.position.copy(sunDir).multiplyScalar(60);
+    const sunColor = new THREE.Color(0xfff4dd);
+    const sunLight = new THREE.DirectionalLight(sunColor, 2.2);
+    sunLight.position.copy(sunDir).multiplyScalar(120);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(1024, 1024);
     sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 140;
-    const d = 16;
+    sunLight.shadow.camera.far = 220;
+    const d = 18;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
@@ -353,180 +363,38 @@
     sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
-    // 2. Sky Dome
-    const skyGeo = new THREE.SphereGeometry(480, 32, 20);
-    const skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: { uSunDir: { value: sunDir } },
-      vertexShader: `
-        varying vec3 vWorldDir;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldDir = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        varying vec3 vWorldDir;
-        uniform vec3 uSunDir;
-        void main() {
-          vec3 dir = normalize(vWorldDir);
-          float y = max(dir.y, 0.0);
-          vec3 zenith = vec3(0.16, 0.42, 0.72);
-          vec3 midSky = vec3(0.46, 0.70, 0.90);
-          vec3 horizon = vec3(0.84, 0.92, 0.97);
-          vec3 sky = mix(horizon, midSky, pow(y, 0.42));
-          sky = mix(sky, zenith, pow(y, 1.15));
-          float sunAmt = max(dot(dir, uSunDir), 0.0);
-          sky += vec3(1.0, 0.93, 0.80) * pow(sunAmt, 10.0) * 0.28;
-          sky += vec3(1.0, 0.97, 0.90) * pow(sunAmt, 240.0) * 1.45;
-          gl_FragColor = vec4(sky, 1.0);
-        }
-      `
-    });
-    scene.add(new THREE.Mesh(skyGeo, skyMat));
+    // 2. Physical Three.js Sky Dome
+    const sky = new Sky();
+    sky.scale.setScalar(4500);
+    scene.add(sky);
+    const skyUniforms = sky.material.uniforms;
+    skyUniforms.turbidity.value = 5.5;
+    skyUniforms.rayleigh.value = 1.9;
+    skyUniforms.mieCoefficient.value = 0.005;
+    skyUniforms.mieDirectionalG.value = 0.82;
+    skyUniforms.sunPosition.value.copy(sunDir);
 
-    // 3. Real 3D Ocean Plane Shader (uses Three.js cameraPosition!)
-    const oceanGeo = new THREE.PlaneGeometry(900, 900, 1, 1);
+    // 3. High-Resolution 256x256 Subdivided Gerstner Ocean Mesh
+    const oceanGeo = new THREE.PlaneGeometry(1800, 1800, 256, 256);
     oceanGeo.rotateX(-Math.PI / 2);
     const oceanMat = new THREE.ShaderMaterial({
+      vertexShader: oceanVertexShader,
+      fragmentShader: oceanFragmentShader,
       uniforms: {
         uTime: { value: 0 },
-        uShipSpeed: { value: 6.0 },
-        uWindSpeed: { value: 10.0 },
-        uSunDir: { value: sunDir }
-      },
-      vertexShader: `
-        varying vec3 vWorldPos;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        precision highp float;
-        varying vec3 vWorldPos;
-        uniform float uTime;
-        uniform float uShipSpeed;
-        uniform float uWindSpeed;
-        uniform vec3 uSunDir;
-
-        const mat2 OCT_ROT = mat2(1.6, 1.2, -1.2, 1.6);
-
-        float hash(vec2 p) {
-          p = fract(p * vec2(123.34, 456.21));
-          p += dot(p, p + 45.32);
-          return fract(p.x * p.y);
-        }
-
-        float noise(vec2 p) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          vec2 u = f * f * (3.0 - 2.0 * f);
-          return mix(
-            mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-            u.y
-          );
-        }
-
-        float seaOctave(vec2 uv, float choppy) {
-          uv += noise(uv);
-          vec2 wv = 1.0 - abs(sin(uv));
-          vec2 swv = abs(cos(uv));
-          wv = mix(wv, swv, wv);
-          return pow(1.0 - pow(wv.x * wv.y, 0.65), choppy);
-        }
-
-        float seaHeight(vec2 p, float time, float windScale) {
-          float freq = 0.24;
-          float amp = 0.44 * windScale;
-          float choppy = 3.2;
-          vec2 uv = p;
-          uv.x *= 0.85;
-          float h = 0.0;
-          for (int i = 0; i < 5; i++) {
-            float d = seaOctave((uv + time) * freq, choppy);
-            d += seaOctave((uv - time * 0.85) * freq, choppy);
-            h += d * amp;
-            uv *= OCT_ROT;
-            freq *= 1.88;
-            amp *= 0.26;
-            choppy = mix(choppy, 1.0, 0.2);
-          }
-          return h;
-        }
-
-        vec3 seaNormal(vec2 p, float dist, float time, float windScale) {
-          float eps = max(0.02, 0.0016 * dist * dist);
-          float hC = seaHeight(p, time, windScale);
-          float hX = seaHeight(p + vec2(eps, 0.0), time, windScale);
-          float hZ = seaHeight(p + vec2(0.0, eps), time, windScale);
-          return normalize(vec3(hC - hX, eps * 1.45, hC - hZ));
-        }
-
-        vec3 getSky(vec3 dir, vec3 sunDir) {
-          float y = max(dir.y, 0.0);
-          vec3 zenith = vec3(0.16, 0.42, 0.72);
-          vec3 midSky = vec3(0.46, 0.70, 0.90);
-          vec3 horizon = vec3(0.84, 0.92, 0.97);
-          vec3 sky = mix(horizon, midSky, pow(y, 0.42));
-          sky = mix(sky, zenith, pow(y, 1.15));
-          float sunAmt = max(dot(dir, sunDir), 0.0);
-          sky += vec3(1.0, 0.93, 0.80) * pow(sunAmt, 10.0) * 0.28;
-          sky += vec3(1.0, 0.97, 0.90) * pow(sunAmt, 240.0) * 1.45;
-          return sky;
-        }
-
-        void main() {
-          vec3 toFrag = vWorldPos - cameraPosition;
-          float dist = length(toFrag);
-          vec3 ray = toFrag / max(dist, 0.001);
-          vec3 V = -ray;
-
-          float scrollZ = uTime * (0.7 + uShipSpeed * 0.24);
-          vec2 seaPos = vec2(vWorldPos.x, vWorldPos.z - scrollZ) * 0.42;
-          float windScale = clamp(0.75 + uWindSpeed * 0.045, 0.75, 1.45);
-          float waveT = uTime * 0.78;
-
-          float h = seaHeight(seaPos, waveT, windScale);
-          vec3 N = seaNormal(seaPos, dist, waveT, windScale);
-
-          float fresnel = clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0);
-          fresnel = 0.03 + 0.97 * pow(fresnel, 4.5);
-
-          vec3 reflDir = reflect(-V, N);
-          reflDir.y = abs(reflDir.y);
-          vec3 reflected = getSky(reflDir, uSunDir);
-
-          vec3 deepWater = vec3(0.015, 0.105, 0.175);
-          vec3 shallowScatter = vec3(0.03, 0.28, 0.36);
-          float sss = clamp(h * 0.85 * max(dot(V, -uSunDir) * 0.5 + 0.5, 0.0), 0.0, 1.0);
-          vec3 refracted = mix(deepWater, shallowScatter, sss * 0.55);
-
-          float diff = pow(dot(N, uSunDir) * 0.4 + 0.6, 3.0);
-          refracted += vec3(0.02, 0.12, 0.16) * diff * 0.45;
-
-          vec3 waterCol = mix(refracted, reflected, fresnel);
-
-          vec3 H = normalize(uSunDir + V);
-          float specTight = pow(max(dot(N, H), 0.0), 220.0);
-          float specBroad = pow(max(dot(N, H), 0.0), 28.0);
-          waterCol += vec3(1.0, 0.97, 0.88) * specTight * 1.45;
-          waterCol += vec3(0.85, 0.93, 1.0) * specBroad * 0.16;
-
-          float foam = smoothstep(0.68, 0.96, h) * (1.0 - smoothstep(25.0, 110.0, dist));
-          waterCol = mix(waterCol, vec3(0.86, 0.93, 0.97), foam * 0.35);
-
-          float fog = 1.0 - exp(-0.000045 * dist * dist);
-          vec3 horizonFog = getSky(normalize(vec3(ray.x, 0.005, ray.z)), uSunDir);
-          waterCol = mix(waterCol, horizonFog, clamp(fog, 0.0, 1.0));
-
-          gl_FragColor = vec4(waterCol, 1.0);
-        }
-      `
+        uShipSpeed: { value: state.shipSpeed },
+        uWindSpeed: { value: state.speed },
+        uWindDir: { value: THREE.MathUtils.degToRad(state.awa) },
+        uWaveHeight: { value: 0.65 },
+        uChoppiness: { value: 0.85 },
+        uFoamIntensity: { value: 1.0 },
+        uSunDir: { value: sunDir },
+        uSunColor: { value: sunColor },
+        uSkyZenithColor: { value: new THREE.Color(0x2867a8) },
+        uSkyHorizonColor: { value: new THREE.Color(0xc8deee) },
+        uDeepColor: { value: new THREE.Color(0x042336) },
+        uShallowColor: { value: new THREE.Color(0x0b6b7a) }
+      }
     });
     const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
     oceanMesh.receiveShadow = true;
@@ -795,16 +663,18 @@
     );
     camera.lookAt(target);
 
-    // Update Ocean Uniforms
+    // Update Gerstner Ocean Uniforms (wind speed & direction align the swells)
+    const awaRad = (res.normAwa * Math.PI) / 180;
     scene3D.oceanMat.uniforms.uTime.value = t;
     scene3D.oceanMat.uniforms.uShipSpeed.value = state.shipSpeed;
     scene3D.oceanMat.uniforms.uWindSpeed.value = state.speed;
+    scene3D.oceanMat.uniforms.uWindDir.value = awaRad;
 
     // Ship subtle heave, pitch & wind-induced heel
     const heelAngle = Math.max(-0.08, Math.min(0.08, res.cs * 0.045));
-    scene3D.shipGroup.position.y = Math.sin(t * 1.4) * 0.09;
-    scene3D.shipGroup.rotation.x = Math.cos(t * 1.1) * 0.015;
-    scene3D.shipGroup.rotation.z = -heelAngle + Math.sin(t * 0.9) * 0.012;
+    scene3D.shipGroup.position.y = Math.sin(t * 1.5) * 0.16;
+    scene3D.shipGroup.rotation.x = Math.cos(t * 1.15) * 0.02;
+    scene3D.shipGroup.rotation.z = -heelAngle + Math.sin(t * 0.95) * 0.016;
 
     // Wake opacity scaled by ship speed
     if (scene3D.wakeGroup) {
@@ -813,7 +683,6 @@
 
     // Update 3D Wing Sail Geometry & Rotation
     rebuildWingSailGeometry();
-    const awaRad = (res.normAwa * Math.PI) / 180;
     const sailCompassDeg = res.normAwa - res.tack * state.aoa;
     // Compass 0 deg points to -Z; rotateY(+rad) rotates +Z toward +X, -Z toward -X
     scene3D.sailPivot.rotation.y = (-sailCompassDeg * Math.PI) / 180;
