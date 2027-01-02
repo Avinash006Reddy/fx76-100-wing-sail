@@ -362,52 +362,7 @@ export class Ship {
   }
 
   _buildParticlesAndFlag() {
-    // 1. Bow Spray Particles
-    const bowCount = 56;
-    const bowPos = new Float32Array(bowCount * 3);
-    this.sprayVel = [];
-    for (let i = 0; i < bowCount; i++) {
-      bowPos[i * 3] = (Math.random() - 0.5) * 1.4;
-      bowPos[i * 3 + 1] = 0.2 + Math.random() * 0.9;
-      bowPos[i * 3 + 2] = -8.8 + Math.random() * 1.4;
-      this.sprayVel.push({
-        vx: (Math.random() - 0.5) * 2.0,
-        vy: 1.1 + Math.random() * 2.2,
-        vz: 1.5 + Math.random() * 2.5,
-        life: Math.random()
-      });
-    }
-    const bowGeo = new THREE.BufferGeometry();
-    bowGeo.setAttribute("position", new THREE.BufferAttribute(bowPos, 3));
-    this.bowSpray = new THREE.Points(
-      bowGeo,
-      new THREE.PointsMaterial({ color: 0xf8fafc, size: 0.26, transparent: true, opacity: 0.55, depthWrite: false })
-    );
-    this.group.add(this.bowSpray);
-
-    // 2. Aerated Stern Propeller Wash Particles
-    const washCount = 50;
-    const washPos = new Float32Array(washCount * 3);
-    this.washVel = [];
-    for (let i = 0; i < washCount; i++) {
-      washPos[i * 3] = (Math.random() - 0.5) * 1.0;
-      washPos[i * 3 + 1] = 0.08;
-      washPos[i * 3 + 2] = 8.6 + Math.random() * 7.5;
-      this.washVel.push({
-        vx: (Math.random() - 0.5) * 0.6,
-        vz: 2.0 + Math.random() * 2.4,
-        life: Math.random()
-      });
-    }
-    const washGeo = new THREE.BufferGeometry();
-    washGeo.setAttribute("position", new THREE.BufferAttribute(washPos, 3));
-    this.propWash = new THREE.Points(
-      washGeo,
-      new THREE.PointsMaterial({ color: 0xe0f2fe, size: 0.28, transparent: true, opacity: 0.42, depthWrite: false })
-    );
-    this.group.add(this.propWash);
-
-    // 3. Vertex-Animated Stern Flag
+    // Vertex-Animated Stern Flag
     const flagGeo = new THREE.PlaneGeometry(0.85, 0.45, 10, 4);
     flagGeo.translate(0.425, 0, 0);
     this.flagBasePos = flagGeo.attributes.position.array.slice();
@@ -469,40 +424,6 @@ export class Ship {
 
     const windFlowX = -Math.sin(windDir) * (windSpeed * 0.12);
     const windFlowZ = Math.cos(windDir) * (windSpeed * 0.12);
-
-    const bowArr = this.bowSpray.geometry.attributes.position.array;
-    const sprayRate = Math.min(1.5, 0.35 + shipSpeed * 0.09);
-    for (let i = 0; i < this.sprayVel.length; i++) {
-      const p = this.sprayVel[i];
-      p.life += safeDt * (0.9 + sprayRate * 0.4);
-      if (p.life >= 1) {
-        p.life = 0;
-        bowArr[i * 3] = (Math.random() - 0.5) * 1.1;
-        bowArr[i * 3 + 1] = 0.25;
-        bowArr[i * 3 + 2] = -8.85;
-      } else {
-        bowArr[i * 3] += (p.vx + windFlowX * 0.5) * safeDt;
-        bowArr[i * 3 + 1] += (p.vy - 4.8 * p.life) * safeDt;
-        bowArr[i * 3 + 2] += (p.vz * sprayRate + windFlowZ * 0.5) * safeDt;
-      }
-    }
-    this.bowSpray.geometry.attributes.position.needsUpdate = true;
-
-    const washArr = this.propWash.geometry.attributes.position.array;
-    for (let i = 0; i < this.washVel.length; i++) {
-      const p = this.washVel[i];
-      p.life += safeDt * (0.45 + shipSpeed * 0.08);
-      if (p.life >= 1) {
-        p.life = 0;
-        washArr[i * 3] = (Math.random() - 0.5) * 0.7;
-        washArr[i * 3 + 1] = 0.08;
-        washArr[i * 3 + 2] = 8.6;
-      } else {
-        washArr[i * 3] += p.vx * safeDt;
-        washArr[i * 3 + 2] += p.vz * (0.4 + shipSpeed * 0.14) * safeDt;
-      }
-    }
-    this.propWash.geometry.attributes.position.needsUpdate = true;
 
     this.flagMesh.rotation.y = Math.atan2(windFlowZ, windFlowX);
     const fArr = this.flagMesh.geometry.attributes.position.array;
