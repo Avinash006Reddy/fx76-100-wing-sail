@@ -208,7 +208,7 @@
     renderer: null,
     scene: null,
     camera: null,
-    orbit: { theta: 0.52, phi: 1.12, radius: 24.5 },
+    orbit: { theta: 0.56, phi: 1.18, radius: 29.0 },
     target: null,
     oceanMat: null,
     shipGroup: null,
@@ -228,11 +228,13 @@
 
   function makeArrow3D(color) {
     const g = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color });
+    const mat = new THREE.MeshBasicMaterial({ color, depthTest: false });
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1, 10), mat);
     shaft.position.y = 0.5;
+    shaft.renderOrder = 10;
     const head = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.65, 12), mat);
     head.position.y = 1.0 + 0.325;
+    head.renderOrder = 10;
     g.add(shaft, head);
     g.userData = { shaft, head };
     return g;
@@ -328,7 +330,7 @@
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, 16 / 10, 0.5, 1000);
-    scene3D.target = new THREE.Vector3(0, 2.6, 0);
+    scene3D.target = new THREE.Vector3(0, 3.6, 0);
 
     const sunDir = new THREE.Vector3(0.45, 0.26, -1.0).normalize();
     scene3D.sunDir = sunDir;
