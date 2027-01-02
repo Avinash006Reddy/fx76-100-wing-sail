@@ -331,14 +331,14 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.72;
+    renderer.toneMappingExposure = 0.95;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(44, 16 / 10, 0.5, 4000);
     scene3D.target = new THREE.Vector3(0, 3.6, 0);
 
-    // Sun position (crisp maritime daylight: elevation 18 deg, azimuth 165 deg)
-    const sunElev = 18;
+    // Sun position (bright maritime daylight: elevation 34 deg, azimuth 165 deg)
+    const sunElev = 34;
     const sunAzim = 165;
     const phi = THREE.MathUtils.degToRad(90 - sunElev);
     const theta = THREE.MathUtils.degToRad(sunAzim);
@@ -393,8 +393,8 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
         uSunColor: { value: sunColor },
         uSkyZenithColor: { value: new THREE.Color(0x2867a8) },
         uSkyHorizonColor: { value: new THREE.Color(0xc8deee) },
-        uDeepColor: { value: new THREE.Color(0x042336) },
-        uShallowColor: { value: new THREE.Color(0x0b6b7a) }
+        uDeepColor: { value: new THREE.Color(0x094569) },
+        uShallowColor: { value: new THREE.Color(0x118596) }
       }
     });
     const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
@@ -420,15 +420,22 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
     scene3D.viewLerp = null;
     rebuildWingSailGeometry();
 
-    // 6. 3D Compass Ring & Wind Handle
+    // 6. 3D Compass Ring & Wind Handle (elevated cleanly above wave crests to prevent z-clipping)
     const compassR = scene3D.compassRadius;
-    const ringGeo = new THREE.RingGeometry(compassR - 0.08, compassR + 0.08, 96);
+    const ringGeo = new THREE.RingGeometry(compassR - 0.08, compassR + 0.08, 128);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMesh = new THREE.Mesh(
       ringGeo,
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthTest: false
+      })
     );
-    ringMesh.position.y = 0.14;
+    ringMesh.position.y = 1.45;
+    ringMesh.renderOrder = 5;
     scene.add(ringMesh);
 
     const windHandle = new THREE.Mesh(
@@ -442,27 +449,7 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
     scene.add(windArrow);
     scene3D.windArrowObj = windArrow;
 
-    // 7. 3D Wind Streamlines
-    const numLines = 60;
-    const positions = new Float32Array(numLines * 6);
-    const lineData = [];
-    for (let i = 0; i < numLines; i++) {
-      lineData.push({
-        x: (Math.random() - 0.5) * 28,
-        y: 1.5 + Math.random() * 8.5,
-        z: (Math.random() - 0.5) * 28,
-        len: 1.8 + Math.random() * 2.2
-      });
-    }
-    const lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    const lineMat = new THREE.LineBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.45 });
-    const windLines = new THREE.LineSegments(lineGeo, lineMat);
-    scene.add(windLines);
-    scene3D.windLines = windLines;
-    scene3D.windLineData = lineData;
-
-    // 8. 3D Force Vector Arrows (Lift, Drag, Thrust, Side Force)
+    // 7. 3D Force Vector Arrows (Lift, Drag, Thrust, Side Force)
     scene3D.arrows = {
       L: makeArrow3D(0x38bdf8),
       D: makeArrow3D(0xf87171),
@@ -572,31 +559,10 @@ import { Ship, createGerstnerHeightSampler } from "./ship.js";
     // Position 3D Wind Handle & Incoming Wind Arrow
     const compR = scene3D.compassRadius;
     const handlePos = windFrom.clone().multiplyScalar(compR);
-    handlePos.y = 0.35;
+    handlePos.y = 1.45;
     scene3D.windHandleMesh.position.copy(handlePos);
     scene3D.windHandleMesh.material.emissive.setHex(state.draggingWind ? 0x3b82f6 : 0x1d4ed8);
     setArrow3D(scene3D.windArrowObj, handlePos, windFlow, 3.2);
-
-    // Animate 3D Wind Streamlines
-    const posAttr = scene3D.windLines.geometry.attributes.position;
-    const arr = posAttr.array;
-    const dtSpeed = 0.032 * (state.speed / 8);
-    scene3D.windLineData.forEach((p, idx) => {
-      p.x += windFlow.x * dtSpeed;
-      p.z += windFlow.z * dtSpeed;
-      if (p.x > 14) p.x -= 28;
-      if (p.x < -14) p.x += 28;
-      if (p.z > 14) p.z -= 28;
-      if (p.z < -14) p.z += 28;
-      const b = idx * 6;
-      arr[b] = p.x;
-      arr[b + 1] = p.y;
-      arr[b + 2] = p.z;
-      arr[b + 3] = p.x + windFlow.x * p.len;
-      arr[b + 4] = p.y;
-      arr[b + 5] = p.z + windFlow.z * p.len;
-    });
-    posAttr.needsUpdate = true;
 
     // 3D Force Vectors at Sail Aerodynamic Center
     const spanVis = scene3D.sailSpanVis || 6.0;
